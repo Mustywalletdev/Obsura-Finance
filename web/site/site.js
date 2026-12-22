@@ -67,6 +67,9 @@ function lightPanel(canvas, toggle) {
   let visible = true;
   let paused = still.matches;
   let ratio = 1;
+  let detail = 2;
+  let late = 0;
+  let ready = false;
   const target = { x: 0, y: 0, glow: 0 };
   const eased = { x: 0, y: 0, glow: 0 };
 
@@ -81,25 +84,45 @@ function lightPanel(canvas, toggle) {
   const tick = (now) => {
     frame = requestAnimationFrame(tick);
     if (now - last < 32) return; // 30 frames a second is enough for slow light
-    clock += Math.min(now - last, 100) / 1000;
+    // A device that cannot keep up gets less detail, then a still picture.
+    late = last && now - last > 55 ? late + 1 : 0;
+    if (late > 3) {
+      late = 0;
+      if (detail > 1) {
+        detail = 1;
+        resize();
+      } else {
+        paused = true;
+        update();
+        return;
+      }
+    }
+    clock += Math.min(now - last, 40) / 1000;
     last = now;
     for (const key of ['x', 'y', 'glow']) eased[key] += (target[key] - eased[key]) * 0.14;
     draw();
   };
   const update = () => {
     cancelAnimationFrame(frame);
-    if (visible && !paused) frame = requestAnimationFrame(tick);
+    last = 0;
+    if (ready && visible && !paused) frame = requestAnimationFrame(tick);
     toggle.classList.toggle('paused', paused);
     toggle.setAttribute('aria-label', paused ? 'Play the background' : 'Pause the background');
   };
 
-  new ResizeObserver(() => {
-    ratio = Math.min(devicePixelRatio, 2);
+  const resize = () => {
+    ratio = Math.min(devicePixelRatio, detail);
     canvas.width = canvas.clientWidth * ratio;
     canvas.height = canvas.clientHeight * ratio;
     gl.viewport(0, 0, canvas.width, canvas.height);
     draw();
-  }).observe(canvas);
+  };
+  new ResizeObserver(resize).observe(canvas);
+  // The first frame is drawn at once. Movement waits until the page has settled.
+  setTimeout(() => {
+    ready = true;
+    update();
+  }, 1_500);
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     update();
