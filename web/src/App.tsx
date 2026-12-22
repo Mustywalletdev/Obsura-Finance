@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 
 import { PageSkeleton } from './components/ui';
 import { WalletControl } from './components/wallet';
-import { deployment, isLocal } from './config';
+import { deployment } from './config';
 import { MarketPage } from './pages/Market';
 import { NotDeployed, NotFound } from './pages/Notices';
 import { useRoute } from './route';
@@ -163,11 +163,6 @@ export function App() {
             <WalletControl />
           </div>
         </div>
-        <p className="network">
-          {isLocal
-            ? 'Local test network. Encryption is mocked here.'
-            : 'BNB testnet. Prices are simulated, funds have no value and the contracts are unaudited.'}
-        </p>
       </header>
       <main id="main" ref={main} tabIndex={-1}>
         <Suspense fallback={<PageSkeleton />}>{page(name, argument)}</Suspense>
