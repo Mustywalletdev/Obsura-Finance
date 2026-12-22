@@ -1,6 +1,5 @@
 import { ArrowLeftRight, BookOpen, ChartLine, LayoutGrid, Moon, Search, Sun, Wallet } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Toaster } from 'sonner';
 
 import { PageSkeleton } from './components/ui';
 import { WalletControl } from './components/wallet';
@@ -26,6 +25,7 @@ const PositionPage = lazy(load.position);
 const ProtocolPage = lazy(load.protocol);
 const OperatorPage = lazy(load.operator);
 const CommandPalette = lazy(load.palette);
+const Toaster = lazy(() => import('sonner').then((module) => ({ default: module.Toaster })));
 
 const NAV = [
   ['', 'Market', ChartLine],
@@ -173,13 +173,15 @@ export function App() {
         <Suspense fallback={<PageSkeleton />}>{page(name, argument)}</Suspense>
       </main>
       {paletteLoaded && <Suspense>{<CommandPalette open={searching} onOpenChange={setSearching} />}</Suspense>}
-      <Toaster
-        theme={theme}
-        position="bottom-right"
-        mobileOffset={{ bottom: 'calc(6rem + env(safe-area-inset-bottom))' }}
-        duration={6_000}
-        toastOptions={{ style: { fontFamily: 'var(--sans)', borderRadius: 'var(--r-inset)' } }}
-      />
+      <Suspense>
+        <Toaster
+          theme={theme}
+          position="bottom-right"
+          mobileOffset={{ bottom: 'calc(6rem + env(safe-area-inset-bottom))' }}
+          duration={6_000}
+          toastOptions={{ style: { fontFamily: 'var(--sans)', borderRadius: 'var(--r-inset)' } }}
+        />
+      </Suspense>
     </div>
   );
 }

@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ZamaSDK } from '@zama-fhe/sdk';
 import { useEffect, useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
 import { BaseError, ContractFunctionRevertedError, parseEventLogs, UserRejectedRequestError, type Abi, type Address, type Hex } from 'viem';
 import { useAccount } from 'wagmi';
 import { getPublicClient, simulateContract, switchChain, waitForTransactionReceipt, writeContract } from 'wagmi/actions';
 
 import { clearinghouseAbi, oracleAbi } from './abi';
 import { chain, deployment, explorerUrl, loadSdk, tokenAbi, usdcAbi, wagmiConfig } from './config';
+import { notify } from './notify';
 
 export const client = getPublicClient(wagmiConfig, { chainId: chain.id })!;
 const d = deployment!;
@@ -259,7 +259,7 @@ export function useAction(run: (tools: Tools) => Promise<unknown>, { success, on
     onSuccess: async (tx) => {
       await cache.invalidateQueries();
       const url = tx && explorerUrl('tx', tx);
-      toast.success(success, url ? { action: { label: 'View', onClick: () => window.open(url, '_blank', 'noopener') } } : undefined);
+      notify('success', success, url ? { action: { label: 'View', onClick: () => window.open(url, '_blank', 'noopener') } } : undefined);
       onDone?.();
     },
     onSettled: () => setStep(undefined),
