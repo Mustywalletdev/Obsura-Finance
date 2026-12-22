@@ -22,10 +22,10 @@ type Read = Pick<PublicClient, 'getBlock' | 'multicall' | 'readContract'>;
 export async function dueTasks(client: Read, contracts: { clearinghouse: Address; oracle: Address }) {
   const house = { address: contracts.clearinghouse, abi: clearinghouseAbi } as const;
   const oracle = { address: contracts.oracle, abi: oracleAbi } as const;
-  const [{ timestamp: now }, latestId, rounds, marketCount, positionCount] = await Promise.all([
+  const [{ timestamp: now }, latestId, [latest], marketCount, positionCount] = await Promise.all([
     client.getBlock(),
     client.readContract({ ...oracle, functionName: 'latestRoundId' }),
-    client.readContract({ ...oracle, functionName: 'recentRounds', args: [240n] }),
+    client.readContract({ ...oracle, functionName: 'recentRounds', args: [1n] }),
     client.readContract({ ...house, functionName: 'marketCount' }),
     client.readContract({ ...house, functionName: 'positionCount' }),
   ]);
@@ -41,9 +41,10 @@ export async function dueTasks(client: Read, contracts: { clearinghouse: Address
     }),
   ]);
 
-  const latest = rounds[rounds.length - 1];
-  const firstId = latestId - BigInt(rounds.length) + 1n;
   const awaiting = markets.map((market, i) => ({ id: BigInt(i + 1), ...market })).filter((m) => now >= m.expiry && m.settlementPrice === 0);
+  // The history is only needed to find a settlement price.
+  const rounds = awaiting.length ? await client.readContract({ ...oracle, functionName: 'recentRounds', args: [240n] }) : [];
+  const firstId = latestId - BigInt(rounds.length) + 1n;
   const open = positions.map((position, i) => ({ id: BigInt(i + 1), ...position }));
 
   const priceDue = now - latest.updatedAt >= PRICE_EVERY || awaiting.some((m) => latest.updatedAt < m.expiry);

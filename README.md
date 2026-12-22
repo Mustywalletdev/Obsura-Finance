@@ -167,6 +167,8 @@ The web app decrypts only when the trader signs a request. Clear values and decr
 | Unrelated wallet decrypting a `cUSDCMock` balance it does not own | Zama SDK checking the ACL on BNB testnet | Refused |
 | Deployment to BNB testnet | BNB testnet, clearinghouse `0xb52d240383fa6af09221543a74ba09ddae03bf0f` | Pass |
 | Full lifecycle with real transactions: deposit, open, margin check, settle, withdraw | BNB testnet, `npm run e2e:testnet` | Pass |
+| Keeper publishing a price on its own schedule | Cloudflare Worker, BNB testnet | Pass |
+| Contract source matches the deployed code | Sourcify, exact match for both contracts | Pass |
 | Owner decrypting a position through Zama's real key network. The operator and an unrelated wallet were refused | BNB testnet | Pass |
 
 The accounting tests run random trades against a plaintext model and check after each that the token balance equals user balances, collateral, reserves and the free pool combined.
@@ -216,7 +218,7 @@ KEEPER_PRIVATE_KEY=0x... npm --prefix web run deploy:keeper   # keeper. The key 
 
 ## Keeper
 
-`keeper/` is a Cloudflare Worker that runs every 10 minutes and sends at most one transaction. It advances the simulated price every 4 hours, fixes the settlement price of expired series, checks margin on every open position once a day and settles positions a day after expiry.
+`keeper/` is a Cloudflare Worker that runs every 30 minutes and sends at most one transaction. It advances the simulated price every 4 hours, fixes the settlement price of expired series, checks margin on every open position once a day and settles positions a day after expiry.
 
 Everything it does is open to anyone, so its wallet holds gas money and no role. It checks every position on the same schedule, so a check says nothing about that position's margin. If it stops, anyone can do the same from the app.
 
