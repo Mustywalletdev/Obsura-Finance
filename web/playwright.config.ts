@@ -17,6 +17,7 @@ export default defineConfig({
   projects: [
     { name: 'site', fullyParallel: true, testMatch: 'site.spec.ts', use: { baseURL: 'http://localhost:5198' } },
     { name: 'lifecycle', testMatch: 'lifecycle.spec.ts' },
+    { name: 'wallets', testMatch: 'wallets.spec.ts' },
     // Reuses the positions the lifecycle leaves behind, so every screen is checked with real content.
     { name: 'screens', fullyParallel: true, testMatch: 'screens.spec.ts', dependencies: ['lifecycle'] },
   ],

@@ -1170,6 +1170,25 @@ td:last-child {
 .menu-item[aria-selected='true'] {
   background: var(--inset);
 }
+.wallets {
+  display: grid;
+  gap: var(--s2);
+}
+.wallets .menu-item {
+  width: 100%;
+  min-height: 3.5rem;
+  border: 0;
+  background: var(--inset);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+}
+.wallets svg:last-child {
+  margin-left: auto;
+}
+.wallets img {
+  border-radius: 0.5rem;
+}
 .menu-item kbd {
   margin-left: auto;
 }

@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 
 import { Wordmark } from './components/Wordmark';
 import { PageSkeleton } from './components/ui';
-import { WalletControl } from './components/wallet';
+import { WalletControl, WalletDialog } from './components/wallet';
 import { deployment } from './config';
 import { MarketPage } from './pages/Market';
 import { NotDeployed, NotFound } from './pages/Notices';
@@ -140,6 +140,7 @@ export function App() {
       >
         Skip to content
       </a>
+      <WalletDialog />
       <header>
         <div className="topbar">
           <a className="brand" href="#/" aria-label="Obsura, market">
