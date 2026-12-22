@@ -169,7 +169,10 @@ export function MarketPage({ focus }: { focus?: string }) {
   const change = dayAgo && ((last.price - dayAgo.price) / dayAgo.price) * 100;
   const terms = markets[0].params;
   const stale = now - last.at > Number(terms.maxPriceAge);
-  const open = markets.filter((m) => now < Number(m.expiry) || m.successor === 0n || m.settlementPrice === 0);
+  // An expired series stays until it has a settlement price and a successor. Test runs of a few minutes need no successor.
+  const open = markets.filter(
+    (m) => now < Number(m.expiry) || m.settlementPrice === 0 || (m.successor === 0n && Number(m.params.duration) >= 3_600),
+  );
 
   return (
     <>
