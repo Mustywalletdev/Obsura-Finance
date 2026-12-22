@@ -1,0 +1,11 @@
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [react()],
+  base: './',
+  worker: { format: 'es' },
+  // The SDK spawns its encryption worker with `new Worker(new URL(...))`, which pre-bundling would break.
+  optimizeDeps: { exclude: ['@zama-fhe/sdk', '@fhevm/sdk'] },
+  build: { target: 'es2022', chunkSizeWarningLimit: 6000 },
+});

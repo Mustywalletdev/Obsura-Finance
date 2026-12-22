@@ -38,6 +38,9 @@
     "deploy:testnet": "hardhat run scripts/deploy.ts --network bscTestnet",
     "e2e:local": "hardhat run scripts/e2e.ts --network localhost",
     "e2e:testnet": "hardhat run scripts/e2e.ts --network bscTestnet",
-    "rehearse:testnet": "hardhat run scripts/rehearse-testnet.ts"
+    "rehearse:testnet": "hardhat run scripts/rehearse-testnet.ts",
+    "abi": "hardhat build && hardhat run --no-compile scripts/export-abi.ts",
+    "web": "npm --prefix web run dev",
+    "web:build": "npm --prefix web run build"
   }
 }

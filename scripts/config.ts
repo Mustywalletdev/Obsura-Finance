@@ -50,7 +50,7 @@ export function simulatedHistory(now: bigint) {
   const walk: number[] = [0];
   for (let i = 1; i < points; i++) {
     state = (Math.imul(state, 1_103_515_245) + 12_345) & 0x7fffffff;
-    walk.push(walk[i - 1] * 0.94 + (state / 0x7fffffff - 0.5) * 0.11);
+    walk.push(walk[i - 1] * 0.94 + (state / 0x7fffffff - 0.5) * 0.045);
   }
   const end = walk[points - 1];
   return walk.map((value, i) => ({

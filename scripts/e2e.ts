@@ -24,7 +24,7 @@ const zamaChain = { ...(isLocal ? { ...zamaHardhat, ...LOCAL_CLEARTEXT_GATEWAY }
 const publicClient = createPublicClient({ chain, transport: http(RPC) });
 
 const d = isLocal
-  ? JSON.parse((await readFile('web/.env.local', 'utf8')).match(/VITE_LOCAL_DEPLOYMENT=(.*)/)![1])
+  ? JSON.parse((await readFile('web/.env.development.local', 'utf8')).match(/VITE_LOCAL_DEPLOYMENT=(.*)/)![1])
   : JSON.parse(await readFile('web/src/deployments.json', 'utf8'))['97'];
 if (!d) throw new Error('No deployment recorded for this chain. Run the deploy script first.');
 

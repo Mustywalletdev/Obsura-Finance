@@ -103,6 +103,8 @@ contract ObsuraClearinghouse is ZamaBscConfig, IERC7984Receiver, Ownable2Step, R
     Market[] private _markets;
     Position[] private _positions;
     mapping(address trader => uint256[]) private _positionsOf;
+    /// @dev Blocks holding a position's events. Public timing only; lets clients avoid wide log scans.
+    mapping(uint256 positionId => uint64[]) private _activity;
     mapping(address trader => euint64) private _balances;
     /// @dev Never granted to anyone, not even the owner: watching it change would reveal trade sizes.
     mapping(uint256 positionId => euint64) private _reserves;
@@ -260,6 +262,7 @@ contract ObsuraClearinghouse is ZamaBscConfig, IERC7984Receiver, Ownable2Step, R
         _positionsOf[msg.sender].push(positionId);
         unsettledPositions++;
         Position storage position = _positions[positionId - 1];
+        _activity[positionId].push(uint64(block.number));
         position.trader = msg.sender;
         position.marketId = marketId;
         position.entryPrice = price;
@@ -278,6 +281,7 @@ contract ObsuraClearinghouse is ZamaBscConfig, IERC7984Receiver, Ownable2Step, R
     /// @notice Moves collateral from the free balance into a position. Moves nothing if it exceeds the balance.
     function addCollateral(uint256 positionId, externalEuint64 amount, bytes calldata inputProof) external nonReentrant {
         Position storage position = _ownActivePosition(positionId);
+        _activity[positionId].push(uint64(block.number));
         require(block.timestamp < _market(position.marketId).expiry, MarketExpired(position.marketId));
 
         euint64 requested = FHE.fromExternal(amount, inputProof);
@@ -298,6 +302,7 @@ contract ObsuraClearinghouse is ZamaBscConfig, IERC7984Receiver, Ownable2Step, R
         bytes calldata inputProof
     ) external nonReentrant {
         Position storage position = _ownActivePosition(positionId);
+        _activity[positionId].push(uint64(block.number));
         Market storage market = _market(position.marketId);
         uint32 price = _tradingPrice(position.marketId, market);
 
@@ -328,6 +333,7 @@ contract ObsuraClearinghouse is ZamaBscConfig, IERC7984Receiver, Ownable2Step, R
     /// liquidated position has size zero and cannot breach again.
     function checkMargin(uint256 positionId) external nonReentrant {
         Position storage position = _activePosition(positionId);
+        _activity[positionId].push(uint64(block.number));
         Market storage market = _market(position.marketId);
         uint32 price = _tradingPrice(position.marketId, market);
         address trader = position.trader;
@@ -365,6 +371,7 @@ contract ObsuraClearinghouse is ZamaBscConfig, IERC7984Receiver, Ownable2Step, R
     /// @notice Settles a matured position into the trader's free balance. Open to anyone, once per position.
     function settlePosition(uint256 positionId) external nonReentrant {
         Position storage position = _activePosition(positionId);
+        _activity[positionId].push(uint64(block.number));
         uint32 price = _market(position.marketId).settlementPrice;
         require(price != 0, SettlementPriceNotFixed(position.marketId));
         address trader = position.trader;
@@ -447,6 +454,11 @@ contract ObsuraClearinghouse is ZamaBscConfig, IERC7984Receiver, Ownable2Step, R
 
     function positionsOf(address trader) external view returns (uint256[] memory) {
         return _positionsOf[trader];
+    }
+
+    /// @notice Block numbers in which this position emitted events, oldest first.
+    function activityOf(uint256 positionId) external view returns (uint64[] memory) {
+        return _activity[positionId];
     }
 
     /// @notice Ciphertext handle of an account's free balance. Only that account can decrypt it.

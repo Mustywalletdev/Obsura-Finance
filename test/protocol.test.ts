@@ -177,6 +177,7 @@ void describe('Lifecycle and access control', () => {
 
     const settle = await env.house.write.settlePosition([id], { account: env.bob.account });
     assert.deepEqual(await statuses(settle), [4, 5]);
+    assert.equal((await env.house.read.activityOf([id])).length, 2);
     const balance = await env.balanceOf(env.alice);
     await rejectsWith(env.house.write.settlePosition([id]), /PositionNotActive/);
     await rejectsWith(env.house.write.checkMargin([id]), /PositionNotActive/);

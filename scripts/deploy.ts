@@ -64,8 +64,8 @@ const deployment = {
   startBlock: Number(startBlock.number),
 };
 if (isLocal) {
-  await writeFile('web/.env.local', `VITE_CHAIN=local\nVITE_LOCAL_DEPLOYMENT=${JSON.stringify(deployment)}\n`);
-  console.log('Wrote web/.env.local');
+  await writeFile('web/.env.development.local', `VITE_CHAIN=local\nVITE_LOCAL_DEPLOYMENT=${JSON.stringify(deployment)}\n`);
+  console.log('Wrote web/.env.development.local');
 } else {
   const path = 'web/src/deployments.json';
   const all = JSON.parse(await readFile(path, 'utf8'));
