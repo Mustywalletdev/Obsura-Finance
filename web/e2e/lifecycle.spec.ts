@@ -1,0 +1,159 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { connect, OPERATOR, rpc, TRADER, visit } from './wallet';
+
+test.describe.configure({ mode: 'serial' });
+
+let trader: Page;
+let operator: Page;
+const problems: string[] = [];
+
+test.beforeAll(async ({ browser }) => {
+  [operator, trader] = await Promise.all([browser.newPage(), browser.newPage()]);
+  for (const page of [operator, trader]) {
+    page.on('pageerror', (error) => problems.push(error.message));
+    page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+  }
+  await Promise.all([connect(operator, OPERATOR), connect(trader, TRADER)]);
+});
+test.afterAll(async () => {
+  await Promise.all([operator.close(), trader.close()]);
+  expect(problems).toEqual([]);
+});
+
+const toast = (page: Page, text: string | RegExp) => expect(page.getByText(text).first()).toBeVisible();
+async function fill(page: Page, label: string, button: string, value: string) {
+  const form = page.locator('form', { has: page.getByLabel(label, { exact: true }) });
+  await form.getByLabel(label, { exact: true }).fill(value);
+  await form.getByRole('button', { name: button, exact: true }).click();
+}
+async function order(side: 'Long' | 'Short', quantity: string, collateral: string) {
+  await visit(trader, 'trade/2');
+  await trader.getByRole('button', { name: new RegExp(`^${side}`) }).click();
+  await trader.getByLabel('Quantity').fill(quantity);
+  await trader.getByLabel('Collateral').fill(collateral);
+  await trader.getByRole('button', { name: 'Review order' }).click();
+  await expect(trader.getByRole('heading', { name: 'Confirm your order' })).toBeFocused();
+  if (process.env.SHOTS) await trader.screenshot({ path: `${process.env.SHOTS}/review-${side}.png` });
+  await trader.getByRole('button', { name: 'Encrypt and submit' }).click();
+  await expect(trader.getByRole('heading', { name: 'Portfolio' })).toBeVisible();
+}
+
+test('shield and deposit', async () => {
+  await visit(trader, 'funds');
+  await trader.getByRole('button', { name: 'Get $10,000 test USDC' }).click();
+  await toast(trader, 'added to your wallet');
+  await fill(trader, 'Shield USDC', 'Shield', '99999');
+  await expect(trader.getByRole('alert')).toContainText('You have $10,000.00 in your wallet');
+  await fill(trader, 'Shield USDC', 'Shield', '5000');
+  await toast(trader, 'USDC shielded.');
+  await fill(trader, 'Deposit to trading balance', 'Deposit', '4000');
+  await toast(trader, 'Deposit processed');
+  await expect(trader.locator('.sealed')).toHaveCount(2);
+  await trader.getByRole('button', { name: 'Decrypt balances' }).click();
+  await expect(trader.getByText('$4,000.00')).toBeVisible();
+});
+
+test('open a long and a short', async () => {
+  await visit(trader, 'trade/2');
+  await trader.getByLabel('Quantity').fill('1000');
+  await trader.getByLabel('Collateral').fill('100');
+  await expect(trader.getByRole('alert')).toContainText('needs at least $480.00');
+  await trader.getByRole('button', { name: 'Use minimum' }).click();
+  await expect(trader.getByLabel('Collateral')).toHaveValue('480.00');
+  await order('Long', '1000', '600');
+  await order('Short', '500', '260');
+  await expect(trader.getByRole('link', { name: 'H100 #2' })).toBeVisible();
+});
+
+test('move the price, check margin and liquidate privately', async () => {
+  await visit(operator, 'market/simulate');
+  await fill(operator, 'Set a price', 'Publish', '2.88');
+  await toast(operator, 'New price published.');
+  for (const id of [2, 1]) {
+    await visit(trader, `position/${id}`);
+    await expect(trader.getByRole('heading', { name: `H100 position #${id}` })).toBeVisible();
+    await trader.getByRole('button', { name: 'Update at current price' }).click();
+    await expect(trader.getByText(/^At \$2\.8800/)).toBeVisible();
+  }
+  await trader.getByRole('button', { name: 'Decrypt position' }).click();
+  await expect(trader.getByText('+$480.00')).toBeVisible();
+  await fill(trader, 'Add collateral', 'Add', '100');
+  await expect(trader.getByLabel('Add collateral')).toHaveValue(''); // cleared once the transaction confirms
+  await expect(trader.getByRole('alert')).toHaveCount(0);
+  await trader.getByRole('button', { name: 'Decrypt position' }).click();
+  await expect(trader.getByText('$1,180.00')).toBeVisible();
+  await expect(trader.getByText('4.1 times')).toBeVisible();
+  if (process.env.SHOTS) await trader.screenshot({ path: `${process.env.SHOTS}/active-position.png`, fullPage: true });
+  await visit(trader, 'portfolio');
+  await expect(trader.getByRole('cell', { name: 'Liquidated' })).toHaveCount(0);
+  await trader.getByRole('button', { name: 'Decrypt portfolio' }).click();
+  await expect(trader.getByRole('cell', { name: 'Liquidated' })).toBeVisible();
+});
+
+test('another wallet cannot decrypt a position', async () => {
+  await visit(operator, 'portfolio');
+  await operator.getByLabel('Position number').fill('1');
+  await operator.getByRole('button', { name: 'Open', exact: true }).click();
+  await operator.getByRole('button', { name: 'Try to decrypt it anyway' }).click();
+  await expect(operator.getByRole('alert')).toContainText('Decryption refused');
+  expect(await operator.locator('.sealed').count()).toBeGreaterThan(5);
+});
+
+test('operator pauses trading and cannot take the pool early', async () => {
+  await visit(operator, 'operator');
+  await expect(operator.getByRole('button', { name: 'Withdraw the whole pool' })).toBeDisabled();
+  await operator.getByRole('button', { name: 'Pause new positions' }).click();
+  await toast(operator, 'New positions are paused.');
+  await trader.reload();
+  await visit(trader, 'trade');
+  await expect(trader.getByText('The operator has paused new positions.')).toBeVisible();
+  await operator.getByRole('button', { name: 'Resume new positions' }).click();
+  await toast(operator, 'New positions are open again.');
+  await operator.getByLabel('Wallet address').fill('0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC');
+  await operator.getByRole('button', { name: 'Allow' }).click();
+  await toast(operator, 'This wallet can now publish prices.');
+  await operator.getByLabel('Runs for').selectOption({ label: '7 days' });
+  await operator.getByRole('button', { name: 'Open series' }).click();
+  await toast(operator, 'New series opened.');
+});
+
+test('expire, settle and withdraw', async () => {
+  await rpc('evm_increaseTime', [3_700]);
+  await rpc('evm_mine');
+  await operator.goto('/#/');
+  await operator.reload();
+  await operator.getByRole('button', { name: 'Advance price' }).click();
+  await toast(operator, 'New price published.');
+  await operator.getByRole('button', { name: 'Fix settlement price' }).click();
+  await toast(operator, 'Settlement price fixed');
+  await operator.getByRole('button', { name: 'Open next series' }).click();
+  await toast(operator, 'Next series opened.');
+  await visit(trader, 'position/1');
+  await trader.reload();
+  await trader.getByRole('button', { name: 'Settle position' }).click();
+  await toast(trader, 'Position settled.');
+  await trader.getByRole('button', { name: 'Decrypt position' }).click();
+  await expect(trader.getByText('Realised PnL')).toBeVisible();
+  await trader.getByRole('link', { name: 'Withdraw funds' }).click();
+  await expect(trader.getByLabel('Withdraw to shielded cUSDC')).toBeFocused();
+  await fill(trader, 'Withdraw to shielded cUSDC', 'Withdraw', '1000');
+  await toast(trader, 'Withdrawal processed');
+  await fill(trader, 'Unshield to wallet', 'Unshield', '500');
+  await toast(trader, 'USDC is back in your wallet.');
+  await expect(trader.getByText('$5,500.00')).toBeVisible();
+});
+
+test('command palette reaches pages and positions by keyboard', async () => {
+  await visit(trader, '');
+  await trader.keyboard.press('Control+k');
+  await trader.getByPlaceholder('Search, or type a position number').fill('deposit');
+  await trader.keyboard.press('Enter');
+  await expect(trader.getByLabel('Deposit to trading balance')).toBeFocused();
+  await trader.keyboard.press('Control+k');
+  await trader.getByPlaceholder('Search, or type a position number').fill('2');
+  await trader.keyboard.press('Enter');
+  await expect(trader.getByRole('heading', { name: 'H100 position #2' })).toBeVisible();
+  await trader.goBack();
+  await expect(trader.getByRole('heading', { name: 'Funds', exact: true })).toBeVisible();
+});
