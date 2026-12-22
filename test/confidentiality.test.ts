@@ -16,8 +16,8 @@ void describe('Confidentiality', () => {
     const env = await deploy();
     await env.deposit(env.alice, 1_000n * USD);
     const { id } = await env.open(env.alice, true, 321n, 300n * USD);
-    const decryptAs = (handle: Hex, wallet: typeof env.alice, type: string) => {
-      const base = { contractAddress: env.house.address, userAddress: wallet.account.address };
+    const decryptAs = async (handle: Hex, wallet: typeof env.alice, type: string) => {
+      const base = { contractAddress: env.house.address, userAddress: wallet.account.address, options: await env.permit() };
       if (type === 'quantity') return env.fhevm.helpers.decryptUint32({ euint32: handle, ...base });
       if (['accepted', 'isLong', 'pnlIsProfit', 'liquidated'].includes(type))
         return env.fhevm.helpers.decryptBool({ ebool: handle, ...base });

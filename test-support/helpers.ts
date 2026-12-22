@@ -124,12 +124,28 @@ export async function deploy(options: { pool?: bigint; terms?: Partial<typeof TE
     return house.write.withdraw([enc.externalEuint64, enc.inputProof], { account: wallet.account });
   }
 
+  /** The SDK checks a permit against the computer's clock and the contract against the chain's, so it must predate both. */
+  async function permit() {
+    const now = Math.min(Math.floor(Date.now() / 1000), await networkHelpers.time.latest());
+    return { validity: { startTimestamp: now - 60, durationDays: 365 } };
+  }
+
   async function read64(handle: Hex, wallet: Wallet, contractAddress: Address = house.address) {
     if (handle === zeroHash) return 0n;
-    return fhevm.helpers.decryptUint64({ euint64: handle, contractAddress, userAddress: wallet.account.address });
+    return fhevm.helpers.decryptUint64({
+      euint64: handle,
+      contractAddress,
+      userAddress: wallet.account.address,
+      options: await permit(),
+    });
   }
   async function readBool(handle: Hex, wallet: Wallet) {
-    return fhevm.helpers.decryptBool({ ebool: handle, contractAddress: house.address, userAddress: wallet.account.address });
+    return fhevm.helpers.decryptBool({
+      ebool: handle,
+      contractAddress: house.address,
+      userAddress: wallet.account.address,
+      options: await permit(),
+    });
   }
   async function read32(handle: Hex, wallet: Wallet) {
     return BigInt(
@@ -137,6 +153,7 @@ export async function deploy(options: { pool?: bigint; terms?: Partial<typeof TE
         euint32: handle,
         contractAddress: house.address,
         userAddress: wallet.account.address,
+        options: await permit(),
       }),
     );
   }
@@ -192,7 +209,7 @@ export async function deploy(options: { pool?: bigint; terms?: Partial<typeof TE
   return {
     ...connection, publicClient, owner, alice, bob, carol, usdc, token, oracle, house, terms,
     shield, sendToHouse, deposit, open, encryptOrder, encryptAmount, withdraw, balanceOf, tokenBalanceOf,
-    reveal, read64, setPrice, expireAt, currentPrice,
+    reveal, permit, read64, setPrice, expireAt, currentPrice,
   };
 }
 
