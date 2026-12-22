@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Obsura Finance: private GPU compute futures</title>
     <meta name="description" content="Go long or short on the hourly price of an NVIDIA H100. Your size, direction and result stay encrypted on BNB Smart Chain testnet." />
-    <meta name="theme-color" content="#e8e8ea" />
+    <meta name="theme-color" content="#282425" />
     <meta property="og:title" content="Obsura Finance" />
     <meta property="og:description" content="GPU compute futures with encrypted positions. Testnet only." />
     <meta property="og:type" content="website" />
@@ -14,9 +14,9 @@
       // Runs before first paint so the page never flashes the wrong theme.
       try {
         var t = localStorage.getItem('obsura.theme');
-        document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = t || 'dark';
       } catch (e) {
-        document.documentElement.dataset.theme = 'light';
+        document.documentElement.dataset.theme = 'dark';
       }
     </script>
   </head>

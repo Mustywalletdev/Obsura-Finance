@@ -48,8 +48,8 @@ const TITLES: Record<string, string> = {
 
 const Mark = () => (
   <svg viewBox="0 0 32 32" aria-hidden="true">
-    <rect width="32" height="32" rx="10" fill="var(--accent)" />
-    <g fill="var(--on-accent)">
+    <rect width="32" height="32" rx="9" fill="var(--ink)" />
+    <g fill="var(--on-ink)">
       <path d="M16 7a9 9 0 0 0 0 18z" />
       {[9.4, 13.8, 18.2, 22.6].map((y) => (
         <circle key={y} cx="19" cy={y} r="1.35" />
@@ -179,7 +179,15 @@ export function App() {
           position="bottom-right"
           mobileOffset={{ bottom: 'calc(6rem + env(safe-area-inset-bottom))' }}
           duration={6_000}
-          toastOptions={{ style: { fontFamily: 'var(--sans)', borderRadius: 'var(--r-inset)' } }}
+          toastOptions={{
+            style: {
+              fontFamily: 'var(--sans)',
+              borderRadius: 'var(--r-inset)',
+              background: 'var(--inset)',
+              borderColor: 'var(--control)',
+              color: 'var(--ink)',
+            },
+          }}
         />
       </Suspense>
     </div>

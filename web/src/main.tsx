@@ -1,4 +1,4 @@
-import '@fontsource-variable/geist';
+import '@fontsource-variable/schibsted-grotesk';
 import '@fontsource-variable/geist-mono';
 import './styles.css';
 

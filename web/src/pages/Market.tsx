@@ -175,7 +175,7 @@ export function MarketPage({ focus }: { focus?: string }) {
           <Halftone />
           <h1>Trade GPU compute in private</h1>
           <p>Go long or short on the hourly price of an {terms.resource}. Your size, direction and result stay encrypted onchain.</p>
-          <a className="button button-invert button-large" href="#/trade">
+          <a className="button button-large" href="#/trade">
             Open a position
           </a>
         </section>

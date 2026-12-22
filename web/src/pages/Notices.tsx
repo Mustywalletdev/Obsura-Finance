@@ -9,7 +9,7 @@ export function NotDeployed() {
         Obsura will offer private futures on the hourly price of an NVIDIA H100. Its contracts are not on BNB testnet yet, so there is
         nothing to trade.
       </p>
-      <a className="button button-invert button-large" href="#/protocol">
+      <a className="button button-large" href="#/protocol">
         See how it works
       </a>
     </section>

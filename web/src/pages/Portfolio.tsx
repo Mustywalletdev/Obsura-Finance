@@ -134,7 +134,7 @@ export default function PortfolioPage() {
       </header>
       {error && <FieldError>{error}</FieldError>}
       <div className="tiles">
-        <div className="card tile tile-ink">
+        <div className="card tile">
           <h2>Equity in open positions</h2>
           <p className="figure">{total(totals.equity, formatUsd)}</p>
         </div>

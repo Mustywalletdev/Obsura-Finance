@@ -7,7 +7,7 @@ const read = (): Theme => (document.documentElement.dataset.theme === 'dark' ? '
 
 function apply(theme: Theme) {
   document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#000000' : '#e8e8ea');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#282425' : '#ddd9d6');
   listeners.forEach((notify) => notify());
 }
 
@@ -17,10 +17,6 @@ export function toggleTheme() {
   apply(next);
 }
 
-// Follow the system until the person picks a theme.
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-  if (!localStorage.getItem(KEY)) apply(e.matches ? 'dark' : 'light');
-});
 apply(read());
 
 export const useTheme = () =>
