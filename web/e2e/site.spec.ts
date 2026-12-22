@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 for (const [width, height] of [
   [320, 568],
   [390, 844],
+  [600, 960],
   [844, 390],
   [1440, 900],
   [2560, 1300],
@@ -23,9 +24,17 @@ for (const [width, height] of [
     await order.getByRole('button', { name: 'Decrypt' }).click();
     await expect(order).toContainText('$600');
 
-    const compare = page.getByRole('slider', { name: 'Compare the owner’s view with everyone else’s' });
-    await compare.press('ArrowRight');
-    await expect(compare).toHaveAttribute('aria-valuetext', '51% owner’s view');
+    // Hydrates as it nears the screen.
+    const others = page.getByRole('tab', { name: 'Everyone else' });
+    await expect(page.getByRole('tabpanel')).toContainText('$1,195.00');
+    await others.scrollIntoViewIfNeeded();
+    await expect(async () => {
+      await others.click();
+      await expect(others).toHaveAttribute('aria-selected', 'true', { timeout: 500 });
+    }).toPass();
+    await expect(page.getByRole('tabpanel')).not.toContainText('$1,195.00');
+    await others.press('ArrowLeft');
+    await expect(page.getByRole('tabpanel')).toContainText('$1,195.00');
 
     const layout = await page.evaluate(() => {
       const right = document.documentElement.clientWidth;

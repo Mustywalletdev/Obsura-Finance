@@ -22,7 +22,9 @@
     "@tanstack/react-query": "^5.108.9",
     "@zama-fhe/react-sdk": "^3.10.0",
     "@zama-fhe/sdk": "^3.10.0",
+    "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
+    "cn": "^0.5.2",
     "lucide-react": "^1.95.0",
     "radix-ui": "^1.9.1",
     "react": "^19.3.1",
@@ -35,6 +37,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.63.0",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -43,6 +46,8 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "knip": "^6.57.0",
     "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.5.0",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.77.0",
     "vite": "^8.4.5"
@@ -53,6 +58,12 @@
   "knip": {
     "ignoreUnresolved": [
       "./files.js"
+    ],
+    "entry": [
+      "site/render.tsx"
+    ],
+    "ignore": [
+      "site/components/ui/**"
     ]
   }
 }

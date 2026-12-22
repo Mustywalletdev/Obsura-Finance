@@ -113,7 +113,7 @@
       <ul>
         <li>Encrypted with Zama’s FHEVM</li>
         <li>Priced by the GPU hour</li>
-        <li>Built for BNB testnet</li>
+        <li>Live on BNB testnet</li>
         <li>Settles in test cUSDC</li>
         <li>Losses capped at collateral and fee</li>
       </ul>
@@ -122,106 +122,18 @@
     <main id="main" tabindex="-1">
       <section id="private" class="part" aria-labelledby="private-title">
         <div class="part-head">
-          <h2 id="private-title">Same page, two readers</h2>
-          <p class="lede">Drag across the portfolio. One side is what its owner decrypts. The other is all that anyone else can read.</p>
+          <h2 id="private-title">Only you see the numbers</h2>
+          <p class="lede">Your portfolio is on a public chain, but its amounts are encrypted. Switch views to see the difference.</p>
         </div>
-        <figure class="showcase">
-          <div class="compare" id="compare">
-            <picture>
-              <source media="(max-width: 47.99rem)" srcset="./phone-open.webp" width="780" height="1300" />
-              <img
-                src="./wide-open.webp"
-                width="1920"
-                height="1200"
-                alt="A portfolio its owner has decrypted: equity, profit and two positions are readable."
-              />
-            </picture>
-            <picture class="closed">
-              <source media="(max-width: 47.99rem)" srcset="./phone-closed.webp" width="780" height="1300" />
-              <img
-                src="./wide-closed.webp"
-                width="1920"
-                height="1200"
-                alt="The same portfolio to anyone else: every amount is a screen of dots."
-              />
-            </picture>
-            <input type="range" min="0" max="100" value="50" aria-label="Compare the owner’s view with everyone else’s" />
-            <span class="handle" aria-hidden="true"
-              ><svg viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5" /></svg
-            ></span>
-            <span class="tag view-you">You</span>
-            <span class="tag view-all">Everyone else</span>
-          </div>
-          <figcaption class="muted small">The app on a local test network, with simulated prices and test funds.</figcaption>
-        </figure>
+        <div id="showcase"><!-- part:showcase --></div>
+        <p class="muted small">Example portfolio. Prices are simulated and funds are test tokens.</p>
       </section>
 
       <section class="part" aria-labelledby="features-title">
         <div class="part-head">
-          <h2 id="features-title">The contract does the maths without seeing the numbers</h2>
+          <h2 id="features-title">How your position stays private</h2>
         </div>
-        <div class="features">
-          <article class="feature">
-            <div class="art art-chips" aria-hidden="true">
-              <span class="chip">Direction <i class="sealed"></i></span>
-              <span class="chip chip-dark">Size <i class="sealed"></i></span>
-              <span class="chip">Collateral <i class="sealed"></i></span>
-              <svg class="lock" viewBox="0 0 24 24">
-                <rect x="4" y="11" width="16" height="10" rx="2.5" />
-                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-              </svg>
-            </div>
-            <h3>Encrypted in your browser</h3>
-            <p>Direction, size and collateral are ciphertext before the transaction leaves your device.</p>
-          </article>
-          <article class="feature">
-            <div class="art art-list" aria-hidden="true">
-              <span><b>Margin check</b><i class="sealed"></i></span>
-              <span><b>Margin check</b><i class="sealed"></i></span>
-              <span><b>Margin check</b><i class="sealed"></i></span>
-            </div>
-            <h3>Margin checks that give nothing away</h3>
-            <p>Anyone can run one. It looks the same onchain whether or not the position is liquidated.</p>
-          </article>
-          <article class="feature">
-            <div class="art" aria-hidden="true">
-              <svg class="payoff" viewBox="0 0 320 200">
-                <path class="axis" d="M20 110H300" />
-                <path class="area" d="M20 110V160H110L170 110z" />
-                <path class="curve" d="M20 160H110L270 26" pathLength="1" />
-                <circle cx="110" cy="160" r="7" />
-                <text x="20" y="186">Most you can lose</text>
-                <text x="300" y="130" text-anchor="end">H100 price</text>
-              </svg>
-            </div>
-            <h3>A worst case you know up front</h3>
-            <p>You can never lose more than your collateral and the opening fee.</p>
-          </article>
-          <article class="feature">
-            <div class="art art-orbit" aria-hidden="true">
-              <i class="ring"></i><i class="ring"></i>
-              <svg class="core" viewBox="0 0 100 100" fill="currentColor">
-                <path d="M50 0a50 50 0 0 0 0 100z" />
-                <circle cx="60" cy="10" r="6.5" />
-                <circle cx="60" cy="30" r="6.5" />
-                <circle cx="60" cy="50" r="6.5" />
-                <circle cx="60" cy="70" r="6.5" />
-                <circle cx="60" cy="90" r="6.5" />
-                <circle cx="76" cy="20" r="5.2" />
-                <circle cx="76" cy="40" r="5.2" />
-                <circle cx="76" cy="60" r="5.2" />
-                <circle cx="76" cy="80" r="5.2" />
-                <circle cx="90" cy="36" r="3.8" />
-                <circle cx="90" cy="50.5" r="3.8" />
-                <circle cx="90" cy="65" r="3.8" />
-              </svg>
-              <span class="chip chip-dark">First price after expiry</span>
-              <span class="chip">Paid in cUSDC</span>
-            </div>
-            <h3>Settled by one public price</h3>
-            <p>The first price after expiry closes the series. No GPU time changes hands.</p>
-          </article>
-        </div>
+        <div><!-- part:features --></div>
       </section>
 
       <section id="terms" class="part" aria-labelledby="terms-title">
@@ -329,11 +241,11 @@
         <dl class="rows card">
           <div>
             <dt>Contracts and app</dt>
-            <dd>Built and tested locally</dd>
+            <dd>Built and tested</dd>
           </div>
           <div>
             <dt>BNB testnet</dt>
-            <dd>Not deployed yet</dd>
+            <dd>Live</dd>
           </div>
           <div>
             <dt>GPU prices</dt>

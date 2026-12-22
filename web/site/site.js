@@ -157,12 +157,13 @@ seal.addEventListener('click', () => {
   }
 });
 
-/* Owner's view against everyone else's. */
-const compare = document.getElementById('compare');
-const range = compare.querySelector('input');
-const split = () => {
-  compare.style.setProperty('--at', range.value / 100);
-  range.setAttribute('aria-valuetext', `${range.value}% owner’s view`);
-};
-range.addEventListener('input', split);
-split();
+/* The showcase is already on the page as HTML. Its tabs start working shortly before it scrolls into view. */
+const showcase = document.getElementById('showcase');
+new IntersectionObserver(
+  ([entry], observer) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    import('./showcase.tsx');
+  },
+  { rootMargin: '800px' },
+).observe(showcase);
