@@ -1,6 +1,7 @@
 {
   "name": "obsura-finance",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "description": "Confidential, cash-settled GPU compute futures on BNB Smart Chain testnet, built on Zama FHEVM.",
@@ -36,6 +37,8 @@
     "node": "hardhat node",
     "deploy:local": "hardhat run scripts/deploy.ts --network localhost",
     "deploy:testnet": "hardhat run scripts/deploy.ts --network bscTestnet",
+    "open:testnet": "hardhat run scripts/open-market.ts --network bscTestnet",
+    "verify:testnet": "hardhat run scripts/verify.ts --network bscTestnet",
     "e2e:local": "hardhat run scripts/e2e.ts --network localhost",
     "e2e:testnet": "hardhat run scripts/e2e.ts --network bscTestnet",
     "rehearse:testnet": "hardhat run scripts/rehearse-testnet.ts",

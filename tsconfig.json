@@ -10,5 +10,5 @@
     "resolveJsonModule": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["artifacts/**/*.d.ts", "hardhat.config.ts", "test", "test-support", "scripts"]
+  "include": ["artifacts/**/*.d.ts", "hardhat.config.ts", "test", "test-support", "scripts", "keeper"]
 }

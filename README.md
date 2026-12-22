@@ -1,18 +1,42 @@
 # Obsura Finance
 
-Confidential futures on the price of GPU compute. Obsura lets a trader go long or short the hourly rental price of an NVIDIA H100 without publishing the direction, size, collateral or result of the trade. It runs on BNB Smart Chain testnet contracts that compute on encrypted values with [Zama FHEVM](https://docs.zama.org/protocol).
+[![Checks](https://github.com/mustywalletdev/obsura-finance/actions/workflows/checks.yml/badge.svg)](https://github.com/mustywalletdev/obsura-finance/actions/workflows/checks.yml)
+
+Obsura lets AI companies hedge the price of GPU time without showing rivals how much compute they need. It is a futures market on the hourly rental price of an NVIDIA H100, where the direction, size, collateral and result of every trade stay encrypted. It runs on BNB Smart Chain testnet contracts that compute on encrypted values with [Zama FHEVM](https://docs.zama.org/protocol).
 
 > **Status.** The contracts, tests and web app are complete. The contracts are deployed on BNB testnet and the app is connected to them. [What has been verified](#what-has-been-verified) says exactly what ran where. The benchmark is simulated, the collateral is a mock token, and nothing here has been audited.
 
-**Site:** https://obsura-finance.pages.dev · **App:** https://obsura-finance.pages.dev/app/
+**Site:** https://obsura-finance.pages.dev · **App:** https://obsura-finance.pages.dev/app/ · **Try to read a live trade:** https://obsura-finance.pages.dev/app/#/try
 
 **Contracts on BNB testnet:** [ObsuraClearinghouse](https://testnet.bscscan.com/address/0xb52d240383fa6af09221543a74ba09ddae03bf0f) · [SimulatedBenchmarkOracle](https://testnet.bscscan.com/address/0x8929a52a4bd3a7fea50b0686d00e093825567cdd)
+
+**Verified source on Sourcify:** [ObsuraClearinghouse](https://sourcify.dev/server/repo-ui/97/0xb52d240383fa6af09221543a74ba09ddae03bf0f) · [SimulatedBenchmarkOracle](https://sourcify.dev/server/repo-ui/97/0x8929a52a4bd3a7fea50b0686d00e093825567cdd)
+
+## Start in 3 steps
+
+The app walks you through these at [Start in 3 steps](https://obsura-finance.pages.dev/app/#/start).
+
+1. **Get test BNB** for gas from [BNB Chain's faucet](https://www.bnbchain.org/en/testnet-faucet). It may ask your wallet to hold a little real BNB. [QuickNode](https://faucet.quicknode.com/binance-smart-chain/bnb-testnet) and [Chainstack](https://chainstack.com/bnb-faucet/) also run faucets.
+2. **Add test funds.** On the Funds page, get $10,000 of test USDC, shield it, then deposit it.
+3. **Open a private position.** Then decrypt it in Portfolio, and try to read someone else's.
 
 ## Problem and solution
 
 AI companies and GPU operators carry real exposure to compute prices. A futures position would hedge it, but on a public chain the hedge itself is a disclosure: competitors can read how much capacity a company depends on, how much margin it has and where it gets liquidated.
 
 Obsura keeps the contract terms and prices public, and encrypts what belongs to the trader. The chain still enforces margin, liquidation and settlement, because those checks run on ciphertext.
+
+What a rival can read about one trade:
+
+| | Market with public positions | Obsura |
+|---|---|---|
+| Long or short | Visible | Hidden |
+| GPU hours | Visible | Hidden |
+| Collateral | Visible | Hidden |
+| Liquidation price | Visible | Hidden |
+| Profit or loss | Visible | Hidden |
+| Wallet address | Visible | Visible |
+| Time and entry price | Visible | Visible |
 
 ## The market
 
@@ -26,7 +50,7 @@ Obsura keeps the contract terms and prices public, and encrypts what belongs to 
 | Initial / maintenance margin | 20% / 10% of notional |
 | Opening / liquidation fee | 0.05% / 1% of notional |
 | Largest position | 5,000 GPU hours |
-| Series | 30 days, plus a 1-hour series for demonstrations |
+| Series | 90 days and 30 days, plus a 1-hour series for demonstrations |
 
 ```
 notional  = quantity × price
@@ -133,7 +157,7 @@ The web app decrypts only when the trader signs a request. Clear values and decr
 
 | Check | Where | Result |
 |---|---|---|
-| 35 contract tests: financial, accounting, confidentiality, security | Local FHEVM, mock encryption | Pass |
+| 37 contract tests: financial, accounting, confidentiality, security, keeper | Local FHEVM, mock encryption | Pass |
 | Full lifecycle script with three wallets | Local FHEVM, mock encryption | Pass |
 | Full lifecycle in the web app with two wallets, including operator controls | Local FHEVM, mock encryption | Pass |
 | Every screen from 320px to 2560px, light and dark: overflow, touch targets, automated WCAG 2.1 AA rules | Local FHEVM, mock encryption | Pass |
@@ -185,7 +209,16 @@ The public site runs on Cloudflare Pages and the app on a Cloudflare Worker, wit
 export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=...   # needs Pages, Workers Scripts and Workers KV edit access
 npm --prefix web run deploy         # app
 npm --prefix web run deploy:site    # public site
+KEEPER_PRIVATE_KEY=0x... npm --prefix web run deploy:keeper   # keeper. The key is stored as a secret and only needed once
 ```
+
+`npm run open:testnet` opens another series (`MARKET_DAYS=90`), and `npm run verify:testnet` publishes the contract source. Verification on BscScan also needs `ETHERSCAN_API_KEY`.
+
+## Keeper
+
+`keeper/` is a Cloudflare Worker that runs every 10 minutes and sends at most one transaction. It advances the simulated price every 4 hours, fixes the settlement price of expired series, checks margin on every open position once a day and settles positions a day after expiry.
+
+Everything it does is open to anyone, so its wallet holds gas money and no role. It checks every position on the same schedule, so a check says nothing about that position's margin. If it stops, anyone can do the same from the app.
 
 ## Screens
 
@@ -196,6 +229,8 @@ npm --prefix web run deploy:site    # public site
 | Portfolio | Decrypt your positions. Open one to update PnL, change collateral or settle |
 | Funds | Get test USDC, shield, deposit, withdraw, unshield |
 | Protocol | See what is private, the limits and the contract addresses |
+| Start in 3 steps | Get test BNB and funds, and open a first position. Linked from Market |
+| Try to read a trade | See what the chain shows about someone else's position, who may decrypt it, and what happens when you try. Linked from Protocol |
 | Operator tools | Pause trading, manage the pool, open series, choose price reporters. Linked from Protocol |
 
 Ctrl K or ⌘ K searches all of these and jumps to a position by number.
@@ -207,7 +242,8 @@ Solidity 0.8.28, `@fhevm/solidity` 0.14, OpenZeppelin Confidential Contracts, Ha
 ```
 contracts/      clearinghouse, simulated oracle, fixed-point maths, local test tokens
 test/           financial, accounting, confidentiality and protocol tests
-scripts/        deployment, scripted lifecycle, testnet rehearsal
+scripts/        deployment, source verification, scripted lifecycle, testnet rehearsal
+keeper/         scheduled price updates, margin checks and settlements
 web/            web app, with browser tests in e2e, the public site in site and publishing in deploy
 ```
 
@@ -216,5 +252,19 @@ web/            web app, with browser tests in e2e, the public site in site and 
 - One underlying, one collateral token and a single operator-funded pool.
 - The benchmark is simulated. Its random step is predictable, so it must not be used with real value.
 - If the real price left the $1.00 to $5.00 range, the oracle could not publish it.
-- `checkMargin` must be called by someone. No keeper is included.
+- One keeper runs the scheduled margin checks, once a day per position. A fast market would need them after every price.
 - Local tests use Zama's mock encryption. They prove the logic and permissions, not the cryptography.
+
+## Path to mainnet
+
+None of this has started.
+
+- **Real prices.** Contracts read prices through [`IBenchmarkOracle`](contracts/interfaces/IBenchmarkOracle.sol), so a real source replaces the simulation without changing the clearinghouse. Candidates are the published H100 rental indices from [Ornn](https://data.ornn.com/markets/h100-sxm) and [Silicon Data](https://www.silicondata.com/products/silicon-index/h100). Both need a data licence, and Obsura has no agreement with either. Several independent signers would publish each value, and a stale or missing one already stops trading.
+- **Security.** An outside audit of the contracts, with the fixes checked by the auditor.
+- **Pool funding.** The operator funds the pool today. Mainnet needs outside liquidity, with position limits sized to it.
+- **Operator control.** Today one key can pause new positions, open series and withdraw the pool once every position has settled. It should become a shared wallet with a public delay.
+- **Zama on mainnet.** The contracts need Zama's coprocessor and key network on the target chain, and a budget for their fees.
+
+## License
+
+[MIT](LICENSE)

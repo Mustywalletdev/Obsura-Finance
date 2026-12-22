@@ -6,7 +6,7 @@ import { useAccount } from 'wagmi';
 import { getPublicClient, simulateContract, switchChain, waitForTransactionReceipt, writeContract } from 'wagmi/actions';
 
 import { clearinghouseAbi, oracleAbi } from './abi';
-import { chain, deployment, explorerUrl, loadSdk, tokenAbi, usdcAbi, wagmiConfig } from './config';
+import { acl, chain, deployment, explorerUrl, loadSdk, tokenAbi, usdcAbi, wagmiConfig } from './config';
 import { notify } from './notify';
 
 export const client = getPublicClient(wagmiConfig, { chainId: chain.id })!;
@@ -66,6 +66,43 @@ export const usePosition = (id: bigint | undefined) =>
     queryFn: async () => ({ id: id!, ...(await client.readContract({ ...house, functionName: 'getPosition', args: [id!] })) }),
   });
 export type Position = NonNullable<ReturnType<typeof usePosition>['data']>;
+
+/** The newest active position owned by someone else, or the viewer's own if there is no other. Null when there are none. */
+export function useSpecimen(viewer: Address | undefined) {
+  return useQuery({
+    queryKey: ['specimen', viewer],
+    enabled,
+    queryFn: async () => {
+      let own: Position | null = null;
+      const newest = await client.readContract({ ...house, functionName: 'positionCount' });
+      for (let id = newest; id > 0n && id > newest - 20n; id--) {
+        const position = { id, ...(await client.readContract({ ...house, functionName: 'getPosition', args: [id] })) };
+        if (!sameAddress(position.trader, viewer)) {
+          if (position.status === 3) return position;
+        } else own ??= position;
+      }
+      return own;
+    },
+  });
+}
+
+/** Who may decrypt one encrypted value, read from Zama's access list. Needs no wallet. */
+export function useAccess(handle: Hex | undefined, trader: Address | undefined, viewer: Address | undefined) {
+  return useQuery({
+    queryKey: ['access', handle, viewer],
+    enabled: Boolean(handle && trader),
+    queryFn: async () => {
+      const allowed = (account: Address) => client.readContract({ ...acl, functionName: 'persistAllowed', args: [handle!, account] });
+      const [owner, operator, you, everyone] = await Promise.all([
+        allowed(trader!),
+        client.readContract({ ...house, functionName: 'owner' }).then(allowed),
+        viewer && allowed(viewer),
+        client.readContract({ ...acl, functionName: 'isAllowedForDecryption', args: [handle!] }),
+      ]);
+      return { owner, operator, you, everyone };
+    },
+  });
+}
 
 export function usePositions(trader: Address | undefined) {
   return useQuery({

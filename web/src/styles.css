@@ -1062,6 +1062,25 @@ td:last-child {
   gap: var(--s4);
   align-content: start;
 }
+.start-step {
+  grid-template-rows: auto auto 1fr;
+}
+.start-step p {
+  color: var(--ink-2);
+}
+.start-number {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 500;
+}
+.start-number svg {
+  width: 1.25rem;
+}
 .lifecycle {
   display: grid;
   grid-template-columns: repeat(5, 1fr);

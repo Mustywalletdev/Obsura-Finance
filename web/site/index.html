@@ -6,7 +6,7 @@
     <title>Obsura Finance: private GPU compute futures</title>
     <meta
       name="description"
-      content="Go long or short on the hourly price of an NVIDIA H100 without publishing your position. A testnet protocol built on Zama's FHEVM."
+      content="Hedge the hourly price of an NVIDIA H100 without showing rivals how much compute you need. A testnet protocol built on Zama's FHEVM."
     />
     <meta name="theme-color" content="#ddd9d6" />
     <meta property="og:title" content="Obsura Finance" />
@@ -57,8 +57,8 @@
       <section class="intro" aria-labelledby="intro-title">
         <h1 id="intro-title">Private futures for GPU compute</h1>
         <p class="lede">
-          Hedge or trade the hourly price of an NVIDIA H100. Your direction, size and profit stay encrypted onchain, and only you can
-          decrypt them.
+          AI companies can hedge the hourly price of an NVIDIA H100 without showing rivals how much compute they need. Every position is
+          encrypted onchain.
         </p>
         <div class="order" id="order" role="group" aria-label="Example order">
           <span><small>Direction</small><b data-value="Long">Long</b></span>
@@ -129,6 +129,20 @@
         <p class="muted small">Example portfolio. Prices are simulated and funds are test tokens.</p>
       </section>
 
+      <section id="compare" class="part" aria-labelledby="compare-title">
+        <div class="part-head">
+          <h2 id="compare-title">What a rival can learn from your trade</h2>
+          <p class="lede">
+            Most onchain futures markets publish every position. A competitor can work out how much compute you buy and where you would be
+            liquidated.
+          </p>
+        </div>
+        <div><!-- part:compare --></div>
+        <div class="row">
+          <a class="button button-large" href="/app/#/try">Try to read a live trade</a>
+        </div>
+      </section>
+
       <section class="part" aria-labelledby="features-title">
         <div class="part-head">
           <h2 id="features-title">How your position stays private</h2>
@@ -156,7 +170,7 @@
             <h3>Contract size</h3>
             <ul>
               <li>Tracks the hourly price of an H100</li>
-              <li>30-day series, and 1-hour demo series</li>
+              <li>90-day, 30-day and 1-hour demo series</li>
               <li>Up to 5,000 GPU hours a position</li>
               <li>Settles in cUSDC, a test token</li>
             </ul>
@@ -248,8 +262,12 @@
             <dd>Live</dd>
           </div>
           <div>
+            <dt>Contract source</dt>
+            <dd>Verified on Sourcify</dd>
+          </div>
+          <div>
             <dt>GPU prices</dt>
-            <dd>Simulated</dd>
+            <dd>Simulated, updated every 4 hours</dd>
           </div>
           <div>
             <dt>Funds</dt>
@@ -266,7 +284,7 @@
         <h2 id="open-title">Open your first private position</h2>
         <div class="row">
           <a class="button button-large" href="/app/">Open the app</a>
-          <a class="button button-large button-ghost" href="https://github.com/mustywalletdev/obsura-finance">Source code</a>
+          <a class="button button-large button-ghost" href="/app/#/start">Start in 3 steps</a>
         </div>
       </section>
     </main>
@@ -276,6 +294,7 @@
         <p class="lede">Testnet only. Test funds, simulated prices, no audit yet.</p>
         <nav aria-label="App">
           <h2>App</h2>
+          <a href="/app/#/start">Start in 3 steps</a>
           <a href="/app/#/">Market</a>
           <a href="/app/#/trade">Trade</a>
           <a href="/app/#/portfolio">Portfolio</a>

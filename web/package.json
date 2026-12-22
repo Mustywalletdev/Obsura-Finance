@@ -13,7 +13,8 @@
     "test": "playwright test",
     "build:site": "vite build --config vite.site.config.ts",
     "deploy": "npm run build && node deploy/deploy.mjs app",
-    "deploy:site": "npm run build:site && node deploy/deploy.mjs site"
+    "deploy:site": "npm run build:site && node deploy/deploy.mjs site",
+    "deploy:keeper": "node deploy/deploy.mjs keeper"
   },
   "dependencies": {
     "@fontsource-variable/geist-mono": "^5.3.1",

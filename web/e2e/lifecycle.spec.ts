@@ -100,6 +100,27 @@ test('another wallet cannot decrypt a position', async () => {
   expect(await operator.locator('.sealed').count()).toBeGreaterThan(5);
 });
 
+test('the public page shows who may decrypt a trade, with and without a wallet', async ({ browser }) => {
+  const visitor = await browser.newPage();
+  await visitor.goto('/#/try');
+  const access = visitor.locator('section', { has: visitor.getByRole('heading', { name: 'Who may decrypt it' }) });
+  await expect(access).toContainText('Its ownerYesObsura’s operatorNoYour walletConnect to checkEveryone, without a walletNo');
+  await visitor.close();
+
+  await visit(operator, 'try');
+  await expect(operator.getByText('Your walletNo')).toBeVisible();
+  await operator.getByRole('button', { name: 'Try to decrypt it' }).click();
+  await expect(operator.getByRole('alert')).toContainText('Decryption refused');
+  await expect(operator.locator('.revealed')).toHaveCount(0);
+
+  await visit(trader, 'try');
+  await trader.getByRole('button', { name: 'Decrypt my trade' }).click();
+  await expect(trader.locator('.revealed')).toHaveCount(6);
+  await expect(trader.getByText('-$240.00')).toBeVisible();
+  await visit(trader, 'start');
+  await expect(trader.getByRole('listitem').filter({ hasText: '(done)' })).toHaveCount(3);
+});
+
 test('operator pauses trading and cannot take the pool early', async () => {
   await visit(operator, 'operator');
   await expect(operator.getByRole('button', { name: 'Withdraw the whole pool' })).toBeDisabled();

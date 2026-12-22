@@ -177,10 +177,15 @@ export function MarketPage({ focus }: { focus?: string }) {
         <section className="hero">
           <Halftone />
           <h1>Trade GPU compute in private</h1>
-          <p>Go long or short on the hourly price of an {terms.resource}. Your size, direction and result stay encrypted onchain.</p>
-          <a className="button button-large" href="#/trade">
-            Open a position
-          </a>
+          <p>Hedge the hourly price of an {terms.resource} without showing rivals how much compute you need.</p>
+          <div className="row">
+            <a className="button button-large" href="#/trade">
+              Open a position
+            </a>
+            <a className="button button-large button-quiet" href="#/start">
+              Start in 3 steps
+            </a>
+          </div>
         </section>
         <section className="card" aria-labelledby="price-title">
           <div className="quote-label">

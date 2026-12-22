@@ -51,6 +51,15 @@ export const tokenAbi = parseAbi([
   'function confidentialTransferAndCall(address to, bytes32 amount, bytes inputProof, bytes data) returns (bytes32)',
 ]);
 
+/** Zama's list of who may use each encrypted value. The local address is the one `hardhat node` deploys. */
+export const acl = {
+  address: isLocal ? '0x50157CFfD6bBFA2DECe204a89ec419c23ef5755D' : '0x9Adac873Ae2f737AF011f0778305Cff0B220ac36',
+  abi: parseAbi([
+    'function persistAllowed(bytes32 handle, address account) view returns (bool)',
+    'function isAllowedForDecryption(bytes32 handle) view returns (bool)',
+  ]),
+} as const;
+
 /** Zama's published host contracts on BNB testnet. */
 export const zamaContracts: [string, Address][] = [
   ['ACL', '0x9Adac873Ae2f737AF011f0778305Cff0B220ac36'],

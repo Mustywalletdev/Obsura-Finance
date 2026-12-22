@@ -17,6 +17,8 @@ const load = {
   position: () => import('./pages/Position'),
   protocol: () => import('./pages/Protocol'),
   operator: () => import('./pages/Operator'),
+  start: () => import('./pages/Start'),
+  try: () => import('./pages/Try'),
   palette: () => import('./components/CommandPalette'),
 };
 const TradePage = lazy(load.trade);
@@ -25,6 +27,8 @@ const FundsPage = lazy(load.funds);
 const PositionPage = lazy(load.position);
 const ProtocolPage = lazy(load.protocol);
 const OperatorPage = lazy(load.operator);
+const StartPage = lazy(load.start);
+const TryPage = lazy(load.try);
 const CommandPalette = lazy(load.palette);
 const Toaster = lazy(() => import('sonner').then((module) => ({ default: module.Toaster })));
 
@@ -35,7 +39,7 @@ const NAV = [
   ['funds', 'Funds', Wallet],
   ['protocol', 'Protocol', BookOpen],
 ] as const;
-const PARENT: Record<string, string> = { market: '', position: 'portfolio', operator: 'protocol' };
+const PARENT: Record<string, string> = { market: '', position: 'portfolio', operator: 'protocol', start: '', try: 'protocol' };
 const TITLES: Record<string, string> = {
   '': 'Market',
   market: 'Market',
@@ -45,6 +49,8 @@ const TITLES: Record<string, string> = {
   position: 'Position',
   protocol: 'Protocol',
   operator: 'Operator tools',
+  start: 'Start in 3 steps',
+  try: 'Try to read this trade',
 };
 
 const Mark = () => (
@@ -75,6 +81,10 @@ function page(name: string, argument: string | undefined): ReactNode {
       return <FundsPage key={argument} focus={argument} />;
     case 'operator':
       return <OperatorPage />;
+    case 'start':
+      return <StartPage />;
+    case 'try':
+      return <TryPage />;
     case 'position':
       return argument && /^\d{1,18}$/.test(argument) ? <PositionPage key={argument} id={BigInt(argument)} /> : <NotFound />;
     default:

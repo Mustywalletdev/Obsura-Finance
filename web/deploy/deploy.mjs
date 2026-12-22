@@ -1,15 +1,16 @@
 /**
- * Publishes to Cloudflare. `app` goes to a Worker, `site` goes to Pages.
+ * Publishes to Cloudflare. `app` goes to a Worker, `site` goes to Pages, `keeper` is a Worker on a timer.
  * The app is larger than a free Worker may be, so its hashed assets live in KV and the Worker serves them.
- * Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+ * Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. The keeper's first deployment also needs KEEPER_PRIVATE_KEY,
+ * which is stored as a Worker secret and kept by later ones.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 
 const NAME = 'obsura-finance';
 const target = process.argv[2];
-const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account } = process.env;
-if (!token || !account || !['app', 'site'].includes(target))
-  throw new Error('Usage: CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… node deploy/deploy.mjs app|site');
+const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account, KEEPER_PRIVATE_KEY: keeperKey } = process.env;
+if (!token || !account || !['app', 'site', 'keeper'].includes(target))
+  throw new Error('Usage: CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… node deploy/deploy.mjs app|site|keeper');
 
 async function api(method, path, body, type) {
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/${path}`, {
@@ -23,10 +24,13 @@ async function api(method, path, body, type) {
 }
 const json = (method, path, value) => api(method, path, JSON.stringify(value), 'application/json');
 
-const folder = target === 'app' ? 'dist' : 'dist-site';
-const paths = readdirSync(folder, { recursive: true, withFileTypes: true })
-  .filter((entry) => entry.isFile())
-  .map((entry) => `${entry.parentPath}/${entry.name}`.slice(folder.length + 1));
+const folder = target === 'site' ? 'dist-site' : 'dist';
+const paths =
+  target === 'keeper'
+    ? []
+    : readdirSync(folder, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => `${entry.parentPath}/${entry.name}`.slice(folder.length + 1));
 const read = (path) => readFileSync(`${folder}/${path}`);
 
 /** The Worker and the files it carries, in Cloudflare's upload format. */
@@ -43,7 +47,30 @@ function bundle(embedded, bindings) {
   return form;
 }
 
-if (target === 'app') {
+if (target === 'keeper') {
+  const name = `${NAME}-keeper`;
+  const { build } = await import('vite');
+  const [{ output }] = await build({
+    configFile: false,
+    logLevel: 'warn',
+    build: { write: false, target: 'es2023', lib: { entry: '../keeper/worker.ts', formats: ['es'], fileName: 'worker' } },
+  });
+  const form = new FormData();
+  const metadata = {
+    main_module: output[0].fileName,
+    compatibility_date: '2026-12-01',
+    observability: { enabled: true },
+    ...(keeperKey
+      ? { bindings: [{ type: 'secret_text', name: 'KEEPER_PRIVATE_KEY', text: keeperKey }] }
+      : { keep_bindings: ['secret_text'] }),
+  };
+  form.set('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+  for (const chunk of output) form.set(chunk.fileName, new Blob([chunk.code], { type: 'application/javascript+module' }), chunk.fileName);
+  await api('PUT', `workers/scripts/${name}`, form);
+  await json('POST', `workers/scripts/${name}/subdomain`, { enabled: false });
+  await json('PUT', `workers/scripts/${name}/schedules`, [{ cron: '*/10 * * * *' }]);
+  console.log(`${name} runs every 10 minutes`);
+} else if (target === 'app') {
   const title = `${NAME}-assets`;
   const namespaces = await api('GET', 'storage/kv/namespaces?per_page=100');
   const store = namespaces.find((n) => n.title === title) ?? (await json('POST', 'storage/kv/namespaces', { title }));

@@ -36,6 +36,9 @@ export default function ProtocolPage() {
             Obsura checks margin, works out PnL and settles positions while the numbers stay encrypted, using Zama’s FHEVM.
           </p>
         </div>
+        <a className="button" href="#/try">
+          Try to read a trade
+        </a>
       </header>
       <div className="grid grid-half grid-stretch">
         <section className="card" aria-labelledby="private-title">
@@ -95,6 +98,23 @@ export default function ProtocolPage() {
           <p>Your privacy also depends on Zama’s testnet, which computes on the encrypted values and holds the decryption keys.</p>
         </section>
       </div>
+      <section className="card" aria-labelledby="mainnet-title">
+        <div className="card-head">
+          <h2 id="mainnet-title">What mainnet needs</h2>
+          <span className="tag">Not started</span>
+        </div>
+        <Rows
+          rows={[
+            [
+              'Real prices',
+              'A licensed GPU rental index, such as Ornn’s or Silicon Data’s, published by several signers. No agreement yet',
+            ],
+            ['Security', 'An outside audit of the contracts, with fixes checked by the auditor'],
+            ['Pool money', 'Outside funding for the clearing pool, and limits sized to it'],
+            ['Operator control', 'A shared wallet with a public delay in place of today’s single key'],
+          ]}
+        />
+      </section>
       <section className="card" aria-labelledby="contracts-title">
         <div className="card-head">
           <h2 id="contracts-title">Contracts</h2>
@@ -110,6 +130,16 @@ export default function ProtocolPage() {
             ...(deployment
               ? ([
                   ['Obsura clearinghouse', <Address value={deployment.clearinghouse} />],
+                  ...(isLocal
+                    ? []
+                    : [
+                        [
+                          'Verified source code',
+                          <a href={`https://sourcify.dev/server/repo-ui/97/${deployment.clearinghouse}`} target="_blank" rel="noreferrer">
+                            Sourcify
+                          </a>,
+                        ],
+                      ]),
                   ['Simulated H100 price', <Address value={deployment.oracle} />],
                   ['cUSDC (test token)', <Address value={deployment.collateralToken} />],
                   ['USDC (test token)', <Address value={deployment.underlyingToken} />],
