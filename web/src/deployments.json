@@ -1,1 +1,10 @@
-{}
+{
+  "97": {
+    "clearinghouse": "0xb52d240383fa6af09221543a74ba09ddae03bf0f",
+    "oracle": "0x8929a52a4bd3a7fea50b0686d00e093825567cdd",
+    "collateralToken": "0xbD875FBC6048461f703691793049Da082CeF9e78",
+    "underlyingToken": "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC",
+    "deployer": "0xb3de7e1486c69327838c92a9aac42ef007719a38",
+    "startBlock": 150038281
+  }
+}

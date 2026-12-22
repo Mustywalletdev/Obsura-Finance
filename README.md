@@ -2,9 +2,11 @@
 
 Confidential futures on the price of GPU compute. Obsura lets a trader go long or short the hourly rental price of an NVIDIA H100 without publishing the direction, size, collateral or result of the trade. It runs on BNB Smart Chain testnet contracts that compute on encrypted values with [Zama FHEVM](https://docs.zama.org/protocol).
 
-> **Status.** The contracts, tests and web app are complete. The contracts are **not yet deployed** to BNB testnet, because the deployer wallet has no tBNB. [What has been verified](#what-has-been-verified) says exactly what ran where. The benchmark is simulated, the collateral is a mock token, and nothing here has been audited.
+> **Status.** The contracts, tests and web app are complete. The contracts are deployed on BNB testnet and the app is connected to them. [What has been verified](#what-has-been-verified) says exactly what ran where. The benchmark is simulated, the collateral is a mock token, and nothing here has been audited.
 
 **Site:** https://obsura-finance.pages.dev · **App:** https://obsura-finance.morrow-app.workers.dev
+
+**Contracts on BNB testnet:** [ObsuraClearinghouse](https://testnet.bscscan.com/address/0xb52d240383fa6af09221543a74ba09ddae03bf0f) · [SimulatedBenchmarkOracle](https://testnet.bscscan.com/address/0x8929a52a4bd3a7fea50b0686d00e093825567cdd)
 
 ## Problem and solution
 
@@ -139,8 +141,9 @@ The web app decrypts only when the trader signs a request. Clear values and decr
 | Full lifecycle, from deployment to settlement, with those real proofs | Simulated on live BNB testnet state with `eth_simulateV1`. Nothing broadcast | Pass |
 | Order replayed by another wallet | Same simulation | Rejected |
 | Unrelated wallet decrypting a `cUSDCMock` balance it does not own | Zama SDK checking the ACL on BNB testnet | Refused |
-| Deployment to BNB testnet | BNB testnet | **Not done**, needs tBNB |
-| Owner decrypting a position through Zama's real key network | BNB testnet | **Not verified**, needs the deployment |
+| Deployment to BNB testnet | BNB testnet, clearinghouse `0xb52d240383fa6af09221543a74ba09ddae03bf0f` | Pass |
+| Full lifecycle with real transactions: deposit, open, margin check, settle, withdraw | BNB testnet, `npm run e2e:testnet` | Pass |
+| Owner decrypting a position through Zama's real key network. The operator and an unrelated wallet were refused | BNB testnet | Pass |
 
 The accounting tests run random trades against a plaintext model and check after each that the token balance equals user balances, collateral, reserves and the free pool combined.
 
