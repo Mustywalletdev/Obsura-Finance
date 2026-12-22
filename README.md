@@ -131,7 +131,8 @@ The web app decrypts only when the trader signs a request. Clear values and decr
 |---|---|---|
 | 35 contract tests: financial, accounting, confidentiality, security | Local FHEVM, mock encryption | Pass |
 | Full lifecycle script with three wallets | Local FHEVM, mock encryption | Pass |
-| Full lifecycle in the web app with two wallets, and mobile layouts | Local FHEVM, mock encryption | Pass |
+| Full lifecycle in the web app with two wallets, including operator controls | Local FHEVM, mock encryption | Pass |
+| Every screen from 320px to 2560px, light and dark: overflow, touch targets, automated WCAG 2.1 AA rules | Local FHEVM, mock encryption | Pass |
 | Real encryption and input proofs, from Node and from the browser | Zama's BNB testnet relayer | Pass |
 | Full lifecycle, from deployment to settlement, with those real proofs | Simulated on live BNB testnet state with `eth_simulateV1`. Nothing broadcast | Pass |
 | Order replayed by another wallet | Same simulation | Rejected |
@@ -157,7 +158,10 @@ npm run web                   # web app against the local chain
 npm run e2e:local             # scripted lifecycle
 
 npm run rehearse:testnet      # lifecycle on live BNB testnet state, no funds needed
+npm --prefix web test         # browser tests. Stop the local chain first, they start their own
 ```
+
+The browser tests need Chromium. Install it once with `cd web && npx playwright install chromium`.
 
 To deploy to BNB testnet, use a throwaway wallet with about 0.02 tBNB. The script records the addresses in `web/src/deployments.json`, which the web app reads.
 
@@ -168,15 +172,28 @@ TRADER_PRIVATE_KEY=0x... npm run e2e:testnet
 npm run web:build
 ```
 
+## Screens
+
+| Screen | What you do there |
+|---|---|
+| Market | Read the price and series, publish a price, fix a settlement price |
+| Trade | Open a long or short |
+| Portfolio | Decrypt your positions. Open one to update PnL, change collateral or settle |
+| Funds | Get test USDC, shield, deposit, withdraw, unshield |
+| Protocol | See what is private, the limits and the contract addresses |
+| Operator tools | Pause trading, manage the pool, open series, choose price reporters. Linked from Protocol |
+
+Ctrl K or ⌘ K searches all of these and jumps to a position by number.
+
 ## Stack
 
-Solidity 0.8.28, `@fhevm/solidity` 0.14, OpenZeppelin Confidential Contracts, Hardhat 3, viem, `@zama-fhe/sdk` 3.10, React 19, wagmi 3, Vite 8.
+Solidity 0.8.28, `@fhevm/solidity` 0.14, OpenZeppelin Confidential Contracts, Hardhat 3, viem, `@zama-fhe/sdk` 3.10, React 19, wagmi 3, Vite 8, Radix UI, Playwright.
 
 ```
 contracts/      clearinghouse, simulated oracle, fixed-point maths, local test tokens
 test/           financial, accounting, confidentiality and protocol tests
 scripts/        deployment, scripted lifecycle, testnet rehearsal
-web/            web app
+web/            web app, with browser tests in web/e2e
 ```
 
 ## Known limitations
