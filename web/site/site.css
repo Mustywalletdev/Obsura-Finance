@@ -90,7 +90,7 @@ main {
   text-align: center;
 }
 .intro h1 {
-  max-width: 14ch;
+  max-width: 16ch;
   font-size: clamp(2.5rem, 1.3rem + 4.8vw, 5.25rem);
   line-height: 1;
   letter-spacing: -0.045em;
@@ -299,25 +299,25 @@ main {
   display: grid;
   place-items: center;
   width: 2px;
-  background: #ddd9d6;
+  background: #ebe7e3;
   pointer-events: none;
 }
 .handle svg {
   width: 2.75rem;
   padding: 0.6rem;
   border-radius: 50%;
-  background: #ddd9d6;
+  background: #ebe7e3;
   color: #282425;
 }
 .compare input:focus-visible ~ .handle svg {
-  outline: 3px solid #ddd9d6;
+  outline: 3px solid #ebe7e3;
   outline-offset: 3px;
 }
 .compare .tag {
   position: absolute;
   bottom: var(--s4);
   padding: var(--s1) var(--s3);
-  background: #ddd9d6;
+  background: #ebe7e3;
   color: #282425;
   font-size: var(--text-sm);
   pointer-events: none;
@@ -545,7 +545,7 @@ main {
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: linear-gradient(118deg, #35547a 5%, #ffd9b8 22%, #fff 30%, #6f8fb5 42%, #1f1c1d 55% 68%, #40658f 82%, #fff 96%);
+  background: linear-gradient(118deg, #33424f 5%, #a3836c 22%, #b5aca4 30%, #5c6d7c 42%, #1f1c1d 55% 68%, #435463 82%, #aba199 96%);
   mask: radial-gradient(circle, #000 34%, transparent 42%) 0 0 / 0.5rem 0.5rem;
 }
 .led::after {

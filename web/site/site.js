@@ -6,11 +6,11 @@ precision highp float;
 uniform vec2 size; uniform vec2 pointer; uniform float time; uniform float cell; uniform float glow;
 float beam(float d, float w) { return exp(-d * d / (w * w)); }
 vec3 light(vec2 p) {
-  float bend = 0.16 * sin(p.x * 2.1 + time * 0.21) + 0.05 * sin(p.x * 4.7 - time * 0.33);
+  float bend = 0.16 * sin(p.x * 2.1 + time * 0.12) + 0.05 * sin(p.x * 4.7 - time * 0.18);
   float a = p.y - 0.62 * p.x * -1.0 - 0.72 + bend;
-  float b = p.y - 0.62 * p.x * -1.0 + 0.72 + bend * 0.8 + 0.05 * sin(time * 0.27);
-  vec3 warm = vec3(1.0, 0.84, 0.7), cool = vec3(0.3, 0.55, 0.85), white = vec3(1.0);
-  vec3 c = white * (beam(a, 0.13) + beam(b, 0.15));
+  float b = p.y - 0.62 * p.x * -1.0 + 0.72 + bend * 0.8 + 0.05 * sin(time * 0.15);
+  vec3 warm = vec3(0.62, 0.47, 0.38), cool = vec3(0.27, 0.38, 0.5), white = vec3(0.68, 0.64, 0.6);
+  vec3 c = white * (beam(a, 0.17) + beam(b, 0.19));
   c += warm * 0.6 * (beam(a + 0.17, 0.17) + beam(b - 0.19, 0.18));
   c += cool * 0.45 * (beam(a - 0.3, 0.3) + beam(b + 0.32, 0.3));
   return c;
@@ -29,7 +29,7 @@ void main() {
   open = max(open, narrow * smoothstep(0.6, 0.92, abs(n.y)));
   c *= mix(0.04, 1.0, open);
   c *= mix(0.22, 1.0, smoothstep(0.1, 0.24, centre.y / size.x));
-  c += vec3(0.35, 0.42, 0.55) * glow * exp(-pow(length(centre - pointer) / (cell * 13.0), 2.0));
+  c += vec3(0.24, 0.26, 0.3) * glow * exp(-pow(length(centre - pointer) / (cell * 13.0), 2.0));
   float level = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0);
   float radius = cell * (0.1 + 0.36 * sqrt(level));
   float dot = 1.0 - smoothstep(radius - 0.8, radius + 0.8, length(gl_FragCoord.xy - centre));
