@@ -4,5 +4,6 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   root: 'site',
   publicDir: '../public',
+  cacheDir: '../node_modules/.vite-site', // Separate from the app's, which runs beside it in tests.
   build: { outDir: '../dist-site', emptyOutDir: true, assetsInlineLimit: 0 },
 });
