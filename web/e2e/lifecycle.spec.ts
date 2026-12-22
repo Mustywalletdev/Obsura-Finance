@@ -157,3 +157,44 @@ test('command palette reaches pages and positions by keyboard', async () => {
   await trader.goBack();
   await expect(trader.getByRole('heading', { name: 'Funds', exact: true })).toBeVisible();
 });
+
+test('phone: funds tabs, order sheet and the whole position entry', async () => {
+  await trader.setViewportSize({ width: 390, height: 844 });
+  await visit(trader, 'funds/withdraw');
+  await expect(trader.getByLabel('Withdraw to shielded cUSDC')).toBeFocused();
+  await trader.getByRole('button', { name: 'Wallet', exact: true }).click();
+  await expect(trader.getByLabel('Withdraw to shielded cUSDC')).toBeHidden();
+  await trader.getByRole('button', { name: /^Max, \$/ }).click();
+  await expect(trader.getByLabel('Shield USDC')).toHaveValue('5500.00');
+
+  await visit(trader, 'trade');
+  await trader.getByRole('slider').focus();
+  await trader.keyboard.press('ArrowRight');
+  await expect(trader.getByLabel('Quantity')).toHaveValue('50');
+  await trader.getByRole('button', { name: 'Use minimum' }).click();
+  await trader.getByRole('button', { name: 'Review order' }).click();
+  const sheet = trader.getByRole('dialog', { name: 'Confirm your order' });
+  await expect(sheet).toContainText('Estimated liquidation price');
+  await expect(trader.getByRole('heading', { name: 'Confirm your order' })).toBeFocused();
+  if (process.env.SHOTS) {
+    await trader.waitForTimeout(600);
+    await trader.screenshot({ path: `${process.env.SHOTS}/sheet.png` });
+  }
+  await trader.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(trader.getByLabel('Quantity')).toHaveValue('50');
+
+  await visit(trader, 'portfolio');
+  await trader.reload(); // clears old toasts
+  const entry = trader.getByText('$2.4000').first();
+  await entry.scrollIntoViewIfNeeded();
+  const box = (await entry.boundingBox())!;
+  await trader.mouse.click(box.x + 20, box.y + 10);
+  await expect(trader.getByRole('heading', { name: 'H100 position #2' })).toBeVisible();
+  await trader.evaluate(() => scrollTo(0, 400));
+  await expect.poll(() => trader.evaluate(() => scrollY)).toBe(400);
+  await trader.getByRole('link', { name: 'Funds', exact: true }).click();
+  await expect.poll(() => trader.evaluate(() => scrollY)).toBe(0);
+  await trader.goBack();
+  await expect.poll(() => trader.evaluate(() => scrollY)).toBe(400);
+});

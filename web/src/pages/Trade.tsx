@@ -1,11 +1,14 @@
 import { TrendingDown, TrendingUp } from 'lucide-react';
+import { Slider } from 'radix-ui';
 import { useEffect, useRef, useState } from 'react';
+import { Drawer } from 'vaul';
 import { useAccount } from 'wagmi';
 
 import { house, useAction, useBenchmark, useFunds, useMarkets, useNow, useOperator } from '../chain';
 import { ActionStatus, FieldError, LoadError, PageSkeleton, Rows, Sealed } from '../components/ui';
 import { useConnectWallet } from '../components/wallet';
 import { formatBps, formatDateTime, formatPrice, formatQuantity, formatUsd, parseQuantity, parseUsd } from '../format';
+import { useIsPhone } from '../media';
 import { useReveal } from '../reveal';
 import { go } from '../route';
 import { seriesName } from '../series';
@@ -20,14 +23,15 @@ export default function TradePage({ marketId }: { marketId?: string }) {
   const { data: operator } = useOperator();
   const { get, reveal, busy: revealing, error: revealError } = useReveal();
   const now = useNow();
+  const phone = useIsPhone();
   const [side, setSide] = useState<'long' | 'short'>('long');
   const [quantityText, setQuantity] = useState('');
   const [collateralText, setCollateral] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const review = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (reviewing) review.current?.focus();
-  }, [reviewing]);
+    if (reviewing && !phone) review.current?.focus();
+  }, [reviewing, phone]);
 
   const { data: markets } = marketsQuery;
   const { data: rounds } = roundsQuery;
@@ -106,6 +110,51 @@ export default function TradePage({ marketId }: { marketId?: string }) {
       set(value);
     };
 
+  const heading = (id?: string) => (
+    <h2 {...(id && { id })} ref={review} tabIndex={-1}>
+      Confirm your order
+    </h2>
+  );
+  const confirm = quantity && collateral && preview && (
+    <>
+      <h3>Encrypted, only you can see</h3>
+      <Rows
+        rows={[
+          ['Direction', side === 'long' ? 'Long' : 'Short'],
+          ['Quantity', `${formatQuantity(quantity)} GPU hours`],
+          ['Collateral', formatUsd(collateral)],
+          ['Estimated liquidation price', preview.liquidationPrice ? formatPrice(preview.liquidationPrice) : 'None'],
+          ['Fee, from your balance', formatUsd(preview.fee)],
+        ]}
+      />
+      <h3>Public, anyone can see</h3>
+      <Rows
+        rows={[
+          ['Series', `H100 ${seriesName(market)}`],
+          ['Entry price', formatPrice(last.price)],
+          ['Your wallet', 'Address and time of trade'],
+        ]}
+      />
+      <p className="hint">If the order fails a margin or balance check, no money moves. Only you can see that it failed.</p>
+      <div className="review-actions">
+        <button className="button button-large" onClick={order.run} disabled={order.busy}>
+          Encrypt and submit
+        </button>
+        <button
+          className="button button-quiet button-large"
+          onClick={() => {
+            order.reset();
+            setReviewing(false);
+          }}
+          disabled={order.busy}
+        >
+          Edit
+        </button>
+      </div>
+      <ActionStatus action={order} />
+    </>
+  );
+
   return (
     <>
       <header className="page-head">
@@ -114,7 +163,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
           <p className="lede">Your browser encrypts the direction, size and collateral before anything is sent.</p>
         </div>
       </header>
-      <div className={reviewing ? 'grid grid-trade reviewing' : 'grid grid-trade'}>
+      <div className="grid grid-trade">
         <form
           className="card ticket"
           noValidate
@@ -129,7 +178,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
               <select id="series" value={market.id.toString()} onChange={(e) => go(`trade/${e.target.value}`)}>
                 {trading.map((m) => (
                   <option key={m.id.toString()} value={m.id.toString()}>
-                    H100 {seriesName(m)}, expires {formatDateTime(m.expiry)}
+                    {seriesName(m)}, ends {formatDateTime(m.expiry)}
                   </option>
                 ))}
               </select>
@@ -158,6 +207,8 @@ export default function TradePage({ marketId }: { marketId?: string }) {
               <div className="affix">
                 <input
                   id="quantity"
+                  name="quantity"
+                  enterKeyHint="next"
                   inputMode="numeric"
                   autoComplete="off"
                   placeholder="1,000"
@@ -168,6 +219,20 @@ export default function TradePage({ marketId }: { marketId?: string }) {
                 />
                 <span aria-hidden="true">GPU hours</span>
               </div>
+              <Slider.Root
+                className="slider"
+                min={0}
+                max={terms.maxQuantity}
+                step={50}
+                value={[Math.min(Number(quantity ?? 0n), terms.maxQuantity)]}
+                onValueChange={([hours]) => edit(setQuantity)(hours ? String(hours) : '')}
+                disabled={reviewing}
+              >
+                <Slider.Track className="slider-track">
+                  <Slider.Range className="slider-range" />
+                </Slider.Track>
+                <Slider.Thumb className="slider-thumb" aria-label="Drag to set GPU hours" />
+              </Slider.Root>
               {quantityText && quantityProblem ? (
                 <FieldError id="quantity-note">{quantityProblem}</FieldError>
               ) : (
@@ -183,6 +248,8 @@ export default function TradePage({ marketId }: { marketId?: string }) {
               <div className="affix">
                 <input
                   id="collateral"
+                  name="collateral"
+                  enterKeyHint="go"
                   inputMode="decimal"
                   autoComplete="off"
                   placeholder="600.00"
@@ -240,7 +307,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
           )}
         </form>
 
-        {!reviewing ? (
+        {!reviewing || phone ? (
           <section className="card sticky" aria-labelledby="preview-title">
             <div className="card-head">
               <h2 id="preview-title">Before you trade</h2>
@@ -273,46 +340,36 @@ export default function TradePage({ marketId }: { marketId?: string }) {
           </section>
         ) : (
           <section className="card review sticky" aria-labelledby="review-title">
-            <h2 id="review-title" ref={review} tabIndex={-1}>
-              Confirm your order
-            </h2>
-            <h3>Encrypted, only you can see</h3>
-            <Rows
-              rows={[
-                ['Direction', side === 'long' ? 'Long' : 'Short'],
-                ['Quantity', `${formatQuantity(quantity!)} GPU hours`],
-                ['Collateral', formatUsd(collateral!)],
-                ['Fee, from your balance', formatUsd(preview!.fee)],
-              ]}
-            />
-            <h3>Public, anyone can see</h3>
-            <Rows
-              rows={[
-                ['Series', `H100 ${seriesName(market)}`],
-                ['Entry price', formatPrice(last.price)],
-                ['Your wallet', 'Address and time of trade'],
-              ]}
-            />
-            <p className="hint">If the order fails a margin or balance check, no money moves. Only you can see that it failed.</p>
-            <div className="review-actions">
-              <button className="button button-large" onClick={order.run} disabled={order.busy}>
-                Encrypt and submit
-              </button>
-              <button
-                className="button button-quiet button-large"
-                onClick={() => {
-                  order.reset();
-                  setReviewing(false);
-                }}
-                disabled={order.busy}
-              >
-                Edit
-              </button>
-            </div>
-            <ActionStatus action={order} />
+            {heading('review-title')}
+            {confirm}
           </section>
         )}
       </div>
+      {phone && (
+        <Drawer.Root
+          open={reviewing}
+          dismissible={!order.busy}
+          onOpenChange={(open) => {
+            if (!open) edit(setReviewing)(false);
+          }}
+        >
+          <Drawer.Portal>
+            <Drawer.Overlay className="overlay" />
+            <Drawer.Content
+              className="drawer review"
+              aria-describedby={undefined}
+              onOpenAutoFocus={(e) => {
+                e.preventDefault();
+                review.current?.focus();
+              }}
+            >
+              <Drawer.Handle className="drawer-handle" />
+              <Drawer.Title asChild>{heading()}</Drawer.Title>
+              {confirm}
+            </Drawer.Content>
+          </Drawer.Portal>
+        </Drawer.Root>
+      )}
     </>
   );
 }

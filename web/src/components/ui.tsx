@@ -4,7 +4,7 @@ import type { Hex } from 'viem';
 
 import type { Action } from '../chain';
 import { explorerUrl } from '../config';
-import { shortHex } from '../format';
+import { formatUsd, shortHex } from '../format';
 import { useReveal } from '../reveal';
 import { ConnectButton } from './wallet';
 
@@ -37,12 +37,12 @@ export function Address({ value, kind = 'address', full }: { value: string; kind
   const href = explorerUrl(kind, value);
   const text = full ? value : shortHex(value);
   return href ? (
-    <a className="mono" href={href} target="_blank" rel="noreferrer" title={value}>
+    <a className="mono" translate="no" href={href} target="_blank" rel="noreferrer" title={value}>
       {text}
       <span className="sr"> (opens BscScan)</span>
     </a>
   ) : (
-    <span className="mono" title={value}>
+    <span className="mono" translate="no" title={value}>
       {text}
     </span>
   );
@@ -98,7 +98,8 @@ export function AmountForm(props: {
   disabled?: boolean;
   problem?: string;
   hint?: ReactNode;
-  unit?: string;
+  /** The known balance, offered as a shortcut. */
+  max?: bigint;
   autoFocus?: boolean;
 }) {
   const [touched, setTouched] = useState(false);
@@ -115,21 +116,38 @@ export function AmountForm(props: {
     >
       <label htmlFor={id}>{props.label}</label>
       <div className="amount-row">
-        <input
-          id={id}
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder="0.00"
-          value={props.value}
-          autoFocus={props.autoFocus}
-          aria-invalid={invalid}
-          aria-describedby={`${id}-note`}
-          onChange={(e) => {
-            props.action.reset();
-            setTouched(false);
-            props.onChange(e.target.value);
-          }}
-        />
+        <div className="affix affix-max">
+          <input
+            id={id}
+            name={id}
+            inputMode="decimal"
+            enterKeyHint="go"
+            autoComplete="off"
+            placeholder="0.00"
+            value={props.value}
+            autoFocus={props.autoFocus}
+            aria-invalid={invalid}
+            aria-describedby={`${id}-note`}
+            onChange={(e) => {
+              props.action.reset();
+              setTouched(false);
+              props.onChange(e.target.value);
+            }}
+          />
+          {props.max ? (
+            <button
+              type="button"
+              aria-label={`Max, ${formatUsd(props.max)}`}
+              onClick={() => {
+                props.action.reset();
+                setTouched(false);
+                props.onChange((Number(props.max! / 10_000n) / 100).toFixed(2));
+              }}
+            >
+              Max
+            </button>
+          ) : null}
+        </div>
         <button className="button" disabled={props.action.busy || props.disabled}>
           {props.submit}
         </button>

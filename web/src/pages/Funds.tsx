@@ -15,7 +15,16 @@ const check = (text: string, available: bigint | undefined, where: string) => {
 };
 
 /** Money sits in three places: the public wallet, the shielded token and the clearinghouse balance. */
+const TABS = [
+  ['wallet', 'Wallet'],
+  ['shielded', 'Shielded'],
+  ['trading', 'Trading'],
+] as const;
+const TAB_OF: Record<string, (typeof TABS)[number][0]> = { deposit: 'shielded', unshield: 'shielded', withdraw: 'trading' };
+
 export default function FundsPage({ focus }: { focus?: string }) {
+  // Phones show one balance at a time. Larger screens show all three and ignore this.
+  const [tab, setTab] = useState(TAB_OF[focus ?? ''] ?? 'wallet');
   const { address } = useAccount();
   const query = useFunds(address);
   const { get, reveal, busy, error } = useReveal();
@@ -99,8 +108,15 @@ export default function FundsPage({ focus }: { focus?: string }) {
           </a>
         </p>
       )}
-      <div className="grid grid-third grid-stretch">
-        <section className="card step-card" aria-labelledby="wallet-title">
+      <div className="segmented funds-tabs" role="group" aria-label="Show one balance">
+        {TABS.map(([key, label]) => (
+          <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-third grid-stretch funds" data-tab={tab}>
+        <section className="card step-card" data-panel="wallet" aria-labelledby="wallet-title">
           <div>
             <div className="card-head">
               <h2 id="wallet-title">Wallet</h2>
@@ -122,11 +138,12 @@ export default function FundsPage({ focus }: { focus?: string }) {
             onChange={setShield}
             action={shieldAction}
             autoFocus={focus === 'shield'}
+            max={data.wallet}
             problem={check(shield, data.wallet, 'your wallet')}
             hint="Anyone can see the amount you shield."
           />
         </section>
-        <section className="card step-card" aria-labelledby="shielded-title">
+        <section className="card step-card" data-panel="shielded" aria-labelledby="shielded-title">
           <div>
             <div className="card-head">
               <h2 id="shielded-title">Shielded cUSDC</h2>
@@ -144,6 +161,7 @@ export default function FundsPage({ focus }: { focus?: string }) {
             onChange={setDeposit}
             action={depositAction}
             autoFocus={focus === 'deposit'}
+            max={shielded}
             problem={check(deposit, shielded, 'shielded cUSDC')}
             hint="The amount is encrypted. If you don’t have enough, nothing moves."
           />
@@ -154,11 +172,12 @@ export default function FundsPage({ focus }: { focus?: string }) {
             onChange={setUnshield}
             action={unshieldAction}
             autoFocus={focus === 'unshield'}
+            max={shielded}
             problem={check(unshield, shielded, 'shielded cUSDC')}
             hint="Makes this amount public. Takes two transactions."
           />
         </section>
-        <section className="card step-card" aria-labelledby="trading-title">
+        <section className="card step-card" data-panel="trading" aria-labelledby="trading-title">
           <div>
             <div className="card-head">
               <h2 id="trading-title">Trading balance</h2>
@@ -176,6 +195,7 @@ export default function FundsPage({ focus }: { focus?: string }) {
             onChange={setWithdraw}
             action={withdrawAction}
             autoFocus={focus === 'withdraw'}
+            max={free}
             problem={check(withdraw, free, 'your trading balance')}
             hint="The amount is encrypted. If you don’t have enough, nothing moves."
           />

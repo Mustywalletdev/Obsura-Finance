@@ -41,6 +41,7 @@
   --r-control: 0.75rem;
   --r-pill: 999px;
   --tap: 2.75rem;
+  --topbar: 4.75rem;
 
   --quick: 0.14s;
   --slow: 0.42s;
@@ -52,10 +53,12 @@
   color-scheme: light;
   color: var(--ink);
   background: var(--canvas);
+  touch-action: manipulation;
+  scroll-padding-block: calc(var(--topbar) + var(--s4)) var(--s4);
   font: 400 var(--text-md) / 1.5 var(--sans);
   -webkit-text-size-adjust: 100%;
 }
-:root[data-theme='dark'] {
+[data-theme='dark'] {
   --canvas: #282425;
   --card: #2d2928;
   --inset: #383331;
@@ -76,6 +79,13 @@
   :root {
     --quick: 0.01ms;
     --slow: 0.01ms;
+  }
+}
+
+/* Beyond a full HD window everything grows together, so large monitors are filled instead of padded. */
+@media (min-width: 120rem) {
+  :root {
+    font-size: clamp(100%, 25% + 0.625vw, 150%);
   }
 }
 
@@ -199,7 +209,13 @@ main:focus {
 .skip:focus {
   transform: none;
 }
+.shell > header {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+}
 .topbar {
+  background: var(--canvas);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
@@ -220,8 +236,14 @@ main:focus {
   text-decoration: none;
 }
 .brand svg {
+  display: none;
   width: 2.25rem;
   height: 2.25rem;
+}
+.brand .wordmark {
+  display: block;
+  width: 7.75rem;
+  height: auto;
 }
 .nav {
   display: flex;
@@ -522,6 +544,67 @@ input[aria-invalid='true'] {
 .affix input {
   padding-right: 6.5rem;
 }
+.affix-max input {
+  padding-right: var(--s4);
+}
+.affix-max:has(button) input {
+  padding-right: 4rem;
+}
+.affix-max button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  min-width: 3.5rem;
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.affix-max button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.slider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--tap);
+  margin-top: var(--s1);
+  touch-action: none;
+  user-select: none;
+}
+.slider-track {
+  position: relative;
+  flex: 1;
+  height: 0.375rem;
+  border-radius: var(--r-pill);
+  background: var(--control);
+}
+.slider-range {
+  position: absolute;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+}
+.slider-thumb {
+  position: relative;
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 3px solid var(--card);
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+  cursor: grab;
+}
+.slider-thumb::after {
+  content: '';
+  position: absolute;
+  inset: -0.8rem;
+}
+.slider[data-disabled] {
+  opacity: 0.5;
+}
 .affix span {
   position: absolute;
   right: var(--s4);
@@ -609,6 +692,9 @@ input[aria-invalid='true'] {
     background var(--quick),
     color var(--quick);
 }
+.funds-tabs {
+  display: none;
+}
 .segmented button:hover {
   color: var(--ink);
 }
@@ -662,6 +748,9 @@ input[aria-invalid='true'] {
   vertical-align: -0.04em;
   background: radial-gradient(circle, currentColor 38%, transparent 44%) 0 0 / 0.28em 0.28em;
   mask: linear-gradient(90deg, #000, rgb(0 0 0 / 0.35));
+}
+.figure .sealed {
+  width: 4em;
 }
 .sealed-busy {
   animation: sift 0.9s steps(4) infinite;
@@ -841,6 +930,7 @@ td:last-child {
 }
 .chart {
   display: grid;
+  --chart: clamp(13.5rem, 10rem + 8vw, 18rem);
   gap: var(--s3);
   margin-top: var(--s4);
 }
@@ -853,7 +943,7 @@ td:last-child {
 }
 .chart-frame {
   position: relative;
-  height: 260px;
+  height: var(--chart);
 }
 .chart svg {
   display: block;
@@ -879,13 +969,14 @@ td:last-child {
 }
 .chart .tick {
   fill: var(--ink-2);
-  font-size: 13px;
+  font-size: var(--text-xs);
 }
 .tooltip {
   position: absolute;
   top: 0;
   display: grid;
-  width: 132px;
+  width: 8.25rem;
+  white-space: nowrap;
   padding: var(--s2) var(--s3);
   border-radius: var(--r-control);
   background: var(--ink);
@@ -895,7 +986,7 @@ td:last-child {
   pointer-events: none;
 }
 .chart-table {
-  height: 260px;
+  height: var(--chart);
   overflow-y: auto;
 }
 .series-item {
@@ -926,6 +1017,9 @@ td:last-child {
 .ticket {
   display: grid;
   gap: var(--s5);
+}
+.find .amount-row {
+  max-width: 26rem;
 }
 .review h3 {
   margin: var(--s5) 0 var(--s1);
@@ -1108,6 +1202,42 @@ kbd {
 .dialog:focus {
   outline: none;
 }
+.drawer {
+  position: fixed;
+  z-index: 50;
+  inset: auto 0 0;
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s3) max(var(--pad), env(safe-area-inset-right)) 0 max(var(--pad), env(safe-area-inset-left));
+  border-top: 1px solid var(--line);
+  border-radius: var(--r-card) var(--r-card) 0 0;
+  background: var(--card);
+}
+.drawer:focus,
+.drawer h2:focus {
+  outline: none;
+}
+.drawer .drawer-handle {
+  width: 2.5rem;
+  margin-bottom: var(--s4);
+  background: var(--control);
+  opacity: 1;
+}
+.drawer .review-actions {
+  position: sticky;
+  bottom: 0;
+  margin-inline: calc(var(--pad) * -1);
+  padding: var(--s3) var(--pad) calc(var(--s4) + env(safe-area-inset-bottom));
+  background: var(--card);
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawer,
+  .overlay {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 .palette {
   gap: 0;
   padding: var(--s2);
@@ -1122,6 +1252,7 @@ kbd {
 .palette [cmdk-list] {
   max-height: min(24rem, 60vh);
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-top: 1px solid var(--line);
   padding-top: var(--s2);
 }
@@ -1142,13 +1273,18 @@ kbd {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .grid-third {
-    grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
   }
   .grid-stretch {
     align-items: stretch;
   }
   .dialog {
     inset-block: 18vh auto;
+  }
+}
+@media (min-width: 48rem) and (max-width: 59.99rem) {
+  .funds > :last-child {
+    grid-column: 1 / -1;
   }
 }
 @media (min-width: 64rem) {
@@ -1164,7 +1300,7 @@ kbd {
   }
   .sticky {
     position: sticky;
-    top: var(--s4);
+    top: calc(var(--topbar) + var(--s4));
   }
 }
 
@@ -1173,6 +1309,10 @@ kbd {
   .topbar {
     grid-template-columns: 1fr auto;
     padding-block: calc(var(--s3) + env(safe-area-inset-top)) var(--s3);
+  }
+  :root {
+    --topbar: 4.25rem;
+    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom));
   }
   main {
     padding-bottom: calc(7rem + env(safe-area-inset-bottom));
@@ -1215,51 +1355,147 @@ kbd {
   .dialog:not(.palette) {
     padding-bottom: var(--s5);
   }
-  .reviewing .ticket {
+  .page-head .row {
+    width: 100%;
+  }
+  .page-head .row .button {
+    flex: 1;
+    white-space: nowrap;
+  }
+  .funds-tabs {
+    display: flex;
+  }
+  .funds-tabs button {
+    flex: 1;
+  }
+  .funds:not([data-tab='wallet']) > [data-panel='wallet'],
+  .funds:not([data-tab='shielded']) > [data-panel='shielded'],
+  .funds:not([data-tab='trading']) > [data-panel='trading'] {
     display: none;
   }
+
+  /* One summary card: the headline figure, then the other two as rows. */
+  .tiles {
+    gap: 0;
+    padding: var(--pad);
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    background: var(--card);
+  }
+  .tile {
+    min-height: 0;
+    gap: var(--s1) var(--s4);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .tile + .tile {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    margin-top: var(--s3);
+    padding-top: var(--s3);
+    border-top: 1px solid var(--line);
+  }
+  .tile + .tile .figure {
+    font-size: var(--text-xl);
+  }
+  .tile .row {
+    display: contents;
+  }
+
+  /* Tables become lists of two-line entries. */
   .positions,
   .positions tbody,
-  .positions tr,
-  .positions td {
+  .ledger,
+  .ledger tbody {
     display: block;
   }
-  .positions thead {
+  .positions thead,
+  .ledger thead {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .positions tr {
-    padding-block: var(--s3);
+  .positions tr,
+  .ledger tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s2) var(--s4);
+    padding-block: var(--s4);
     border-bottom: 1px solid var(--line);
   }
-  .positions tr:last-child {
+  .positions tr:last-child,
+  .ledger tr:last-child {
     border-bottom: 0;
   }
-  .positions td {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: var(--s1) 0;
+  .positions td,
+  .ledger td {
+    padding: 0;
     border: 0;
+  }
+  .positions td {
+    text-align: left;
   }
   .positions td::before {
     content: attr(data-label);
+    display: block;
     color: var(--ink-2);
+    font-size: var(--text-xs);
+  }
+  .positions [data-label='Position']::before,
+  .positions [data-label='PnL']::before,
+  .positions [data-label='Status']::before {
+    content: none;
+  }
+  .positions [data-label='Position'] a {
+    margin-block: calc(var(--s2) * -1);
+    font-size: var(--text-lg);
+    text-decoration: none;
+  }
+  /* The whole entry opens the position. */
+  .positions [data-label='Position'] a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .positions [data-label='PnL'] {
+    grid-area: 1 / 2 / auto / -1;
+    font-size: var(--text-lg);
+    font-weight: 500;
+    text-align: right;
+  }
+  .positions [data-label='Status'] {
+    grid-column: 1 / -1;
+    margin-top: calc(var(--s2) * -1);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+  .ledger tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--s4);
+    padding-block: var(--s3);
+  }
+  .ledger td:nth-child(n + 3) {
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    text-align: left;
+  }
+  .ledger td:nth-child(3)::before {
+    content: 'Block ';
   }
 }
 @media (max-width: 26rem) {
   .tools .button {
     padding-inline: var(--s3);
   }
-  .brand-name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .topbar .brand svg {
+    display: block;
+  }
+  .topbar .brand .wordmark {
+    display: none;
   }
   .lifecycle li {
     font-size: var(--text-xs);
@@ -1276,6 +1512,27 @@ kbd {
   }
   .rows > div {
     gap: var(--s4);
+  }
+}
+@media (min-width: 23.01rem) and (max-width: 47.99rem) {
+  .positions tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 23rem) {
+  .page-head .row .button {
+    padding-inline: var(--s3);
+  }
+  .page-head .row .button svg {
+    display: none;
+  }
+}
+@media (max-height: 30rem) {
+  .shell > header {
+    position: static;
+  }
+  :root {
+    --topbar: 0rem;
   }
 }
 @media (max-height: 30rem) and (max-width: 63.99rem) {

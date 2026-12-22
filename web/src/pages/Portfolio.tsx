@@ -45,7 +45,7 @@ function FindPosition() {
         ? undefined
         : `Enter a number from 1 to ${count}.`;
   return (
-    <section className="card" aria-labelledby="find-title">
+    <section className="card find" aria-labelledby="find-title">
       <div className="card-head">
         <h2 id="find-title">Find any position</h2>
       </div>

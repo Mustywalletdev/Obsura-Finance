@@ -299,7 +299,7 @@ export default function PositionPage({ id }: { id: bigint }) {
           <span className="skeleton" style={{ height: '10rem' }} />
         ) : (
           <div className="table-wrap" tabIndex={0} role="region" aria-label="History table">
-            <table>
+            <table className="ledger">
               <thead>
                 <tr>
                   <th>Event</th>

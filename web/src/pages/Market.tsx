@@ -1,3 +1,4 @@
+import NumberFlow from '@number-flow/react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useAccount } from 'wagmi';
 
@@ -18,6 +19,8 @@ import { PriceChart } from '../components/PriceChart';
 import { ActionStatus, AmountForm, LoadError, PageSkeleton, Rows } from '../components/ui';
 import { formatBps, formatDateTime, formatDuration, formatPrice, formatQuantity, parseUsd } from '../format';
 import { seriesName } from '../series';
+
+const PRICE_FORMAT = { style: 'currency', currency: 'USD', minimumFractionDigits: 4 } as const;
 
 /** One dot per day for a series of days, or per five minutes for a one-hour one. */
 function Life({ market, now }: { market: Market; now: number }) {
@@ -184,7 +187,9 @@ export function MarketPage({ focus }: { focus?: string }) {
             <h2 id="price-title">{terms.resource}, per hour</h2>
             <span className="tag">Simulated</span>
           </div>
-          <p className="quote-price">{formatPrice(last.price)}</p>
+          <p className="quote-price">
+            <NumberFlow value={last.price / 1e6} locales="en-US" format={PRICE_FORMAT} />
+          </p>
           <p className="muted">
             {change !== undefined && (
               <>

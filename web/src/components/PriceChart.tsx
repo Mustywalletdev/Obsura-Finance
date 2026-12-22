@@ -4,7 +4,6 @@ import type { Round } from '../chain';
 import { formatDate, formatDateTime, formatPrice } from '../format';
 
 const RANGES = { '24h': 86_400, '7d': 604_800, '30d': 2_592_000 } as const;
-const HEIGHT = 260;
 const KEY = 'obsura.chart-range';
 const savedRange = () => {
   const saved = localStorage.getItem(KEY);
@@ -23,13 +22,20 @@ function niceTicks(min: number, max: number) {
 
 export const PriceChart = memo(function PriceChart({ rounds, now }: { rounds: Round[]; now: number }) {
   const [range, setRange] = useState<keyof typeof RANGES>(savedRange);
-  const [width, setWidth] = useState(0);
+  const [{ width, height, rem }, setFrame] = useState({ width: 0, height: 0, rem: 16 });
   const [hover, setHover] = useState<number>();
   const [table, setTable] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width > 0)
+        setFrame({
+          width: entry.contentRect.width,
+          height: entry.contentRect.height,
+          rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+        });
+    });
     if (frame.current) observer.observe(frame.current);
     return () => observer.disconnect();
   }, []);
@@ -47,11 +53,12 @@ export const PriceChart = memo(function PriceChart({ rounds, now }: { rounds: Ro
   const from = points[0].at;
   const to = points[points.length - 1].at;
   const x = (at: number) => PAD.left + ((at - from) / (to - from || 1)) * (width - PAD.left - PAD.right);
-  const y = (price: number) => PAD.top + (1 - (price - low) / (high - low)) * (HEIGHT - PAD.top - PAD.bottom);
+  const y = (price: number) => PAD.top + (1 - (price - low) / (high - low)) * (height - PAD.top - PAD.bottom);
   // Each round holds until the next one, so the honest line is a step.
   const path = points.map((p, i) => (i === 0 ? `M${x(p.at)},${y(p.price)}` : `H${x(p.at)}V${y(p.price)}`)).join('');
   const dateCount = width < 520 ? 3 : 5;
   const dates = Array.from({ length: dateCount }, (_, i) => from + ((to - from) * i) / (dateCount - 1));
+  const tip = 8.25 * rem;
   const active = hover === undefined ? undefined : points[Math.min(hover, points.length - 1)];
   const last = points[points.length - 1];
 
@@ -96,7 +103,7 @@ export const PriceChart = memo(function PriceChart({ rounds, now }: { rounds: Ro
         {width > 0 && (
           <svg
             width={width}
-            height={HEIGHT}
+            height={height}
             role="img"
             tabIndex={0}
             aria-label={`Simulated price from ${formatDate(from)} to ${formatDate(to)}, last ${formatPrice(last.price)}. Use the arrow keys to read each point.`}
@@ -118,7 +125,7 @@ export const PriceChart = memo(function PriceChart({ rounds, now }: { rounds: Ro
                 key={i}
                 className="tick"
                 x={x(at)}
-                y={HEIGHT - 6}
+                y={height - 6}
                 textAnchor={i === 0 ? 'start' : i === dates.length - 1 ? 'end' : 'middle'}
               >
                 {range === '24h' || to - from < 172_800
@@ -127,12 +134,12 @@ export const PriceChart = memo(function PriceChart({ rounds, now }: { rounds: Ro
               </text>
             ))}
             <path className="line" d={path} />
-            {active && <line className="crosshair" x1={x(active.at)} x2={x(active.at)} y1={PAD.top} y2={HEIGHT - PAD.bottom} />}
+            {active && <line className="crosshair" x1={x(active.at)} x2={x(active.at)} y1={PAD.top} y2={height - PAD.bottom} />}
             <circle className="dot" r={6} cx={x((active ?? last).at)} cy={y((active ?? last).price)} />
           </svg>
         )}
         {active && (
-          <div className="tooltip" style={{ left: Math.min(Math.max(x(active.at) - 66, 0), Math.max(width - PAD.right - 132, 0)) }}>
+          <div className="tooltip" style={{ left: Math.min(Math.max(x(active.at) - tip / 2, 0), Math.max(width - PAD.right - tip, 0)) }}>
             <strong>{formatPrice(active.price)}</strong>
             <span>{formatDateTime(active.at)}</span>
           </div>

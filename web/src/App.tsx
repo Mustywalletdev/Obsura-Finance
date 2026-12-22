@@ -1,12 +1,13 @@
 import { ArrowLeftRight, BookOpen, ChartLine, LayoutGrid, Moon, Search, Sun, Wallet } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { Wordmark } from './components/Wordmark';
 import { PageSkeleton } from './components/ui';
 import { WalletControl } from './components/wallet';
 import { deployment } from './config';
 import { MarketPage } from './pages/Market';
 import { NotDeployed, NotFound } from './pages/Notices';
-import { useRoute } from './route';
+import { returnTo, useRoute } from './route';
 import { toggleTheme, useTheme } from './theme';
 
 const load = {
@@ -107,7 +108,7 @@ export function App() {
       field.scrollIntoView({ block: 'center' });
       return;
     }
-    scrollTo(0, 0);
+    scrollTo(0, returnTo());
     main.current?.focus({ preventScroll: true });
   }, [name]);
   useEffect(() => {
@@ -143,7 +144,7 @@ export function App() {
         <div className="topbar">
           <a className="brand" href="#/" aria-label="Obsura, market">
             <Mark />
-            <span className="brand-name">Obsura</span>
+            <Wordmark />
           </a>
           <nav className="nav" aria-label="Main">
             {NAV.map(([path, label, Icon]) => (
