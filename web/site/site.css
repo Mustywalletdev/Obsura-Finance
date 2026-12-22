@@ -1,0 +1,102 @@
+@import '@fontsource-variable/schibsted-grotesk';
+@import '../src/styles.css';
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: var(--s6);
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+main {
+  gap: clamp(3.5rem, 2rem + 6vw, 7rem);
+  padding-block: clamp(2.5rem, 1.5rem + 4vw, 5rem) var(--s12);
+}
+.site-nav {
+  display: flex;
+  gap: var(--s6);
+}
+.site-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.site-nav a:hover {
+  color: var(--ink);
+}
+.site-bar > .button {
+  justify-self: end;
+}
+.intro {
+  display: grid;
+  gap: var(--s6);
+}
+.intro h1 {
+  max-width: 15ch;
+  font-size: clamp(2.5rem, 1.4rem + 4.6vw, 5.5rem);
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+.intro .row {
+  gap: var(--s5);
+}
+.showcase {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
+}
+/* The panel runs off the edge of the page, so it reads as a window into the app. */
+.showcase img {
+  display: block;
+  width: calc(100% + max(var(--gutter), 50vw - 50rem + var(--gutter)));
+  max-width: none;
+  height: auto;
+  border-radius: var(--r-card) 0 0 var(--r-card);
+}
+.part {
+  display: grid;
+  gap: var(--s6);
+}
+.part h2 {
+  font-size: var(--text-page);
+  letter-spacing: -0.03em;
+}
+.part h3 {
+  font-size: var(--text-xl);
+}
+.steps-prose p {
+  max-width: 44rem;
+  font-size: var(--text-lg);
+}
+.site-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-block: var(--s4) calc(var(--s4) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+@media (min-width: 64rem) {
+  .steps-prose {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s8);
+  }
+}
+@media (max-width: 47.99rem) {
+  .site-nav {
+    display: none;
+  }
+  .showcase {
+    overflow: hidden;
+    margin-right: calc(-1 * var(--gutter));
+  }
+  .showcase figcaption {
+    padding-right: var(--gutter);
+  }
+  .showcase img {
+    width: 48rem;
+  }
+}

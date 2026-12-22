@@ -4,6 +4,8 @@ Confidential futures on the price of GPU compute. Obsura lets a trader go long o
 
 > **Status.** The contracts, tests and web app are complete. The contracts are **not yet deployed** to BNB testnet, because the deployer wallet has no tBNB. [What has been verified](#what-has-been-verified) says exactly what ran where. The benchmark is simulated, the collateral is a mock token, and nothing here has been audited.
 
+**Site:** https://obsura-finance.pages.dev · **App:** https://obsura-finance.morrow-app.workers.dev
+
 ## Problem and solution
 
 AI companies and GPU operators carry real exposure to compute prices. A futures position would hedge it, but on a public chain the hedge itself is a disclosure: competitors can read how much capacity a company depends on, how much margin it has and where it gets liquidated.
@@ -172,6 +174,16 @@ TRADER_PRIVATE_KEY=0x... npm run e2e:testnet
 npm run web:build
 ```
 
+### Publish
+
+The public site runs on Cloudflare Pages and the app on a Cloudflare Worker, with its larger files in Workers KV. Deploy the app again after deploying the contracts, so it picks up their addresses.
+
+```bash
+export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=...   # needs Pages, Workers Scripts and Workers KV edit access
+npm --prefix web run deploy         # app
+npm --prefix web run deploy:site    # public site
+```
+
 ## Screens
 
 | Screen | What you do there |
@@ -193,7 +205,7 @@ Solidity 0.8.28, `@fhevm/solidity` 0.14, OpenZeppelin Confidential Contracts, Ha
 contracts/      clearinghouse, simulated oracle, fixed-point maths, local test tokens
 test/           financial, accounting, confidentiality and protocol tests
 scripts/        deployment, scripted lifecycle, testnet rehearsal
-web/            web app, with browser tests in web/e2e
+web/            web app, with browser tests in e2e, the public site in site and publishing in deploy
 ```
 
 ## Known limitations

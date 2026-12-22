@@ -4,6 +4,8 @@ cache
 coverage
 types
 dist
+dist-site
+.wrangler
 *.tsbuildinfo
 .env
 .env.*

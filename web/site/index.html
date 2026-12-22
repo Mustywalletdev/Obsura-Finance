@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Obsura Finance: private GPU compute futures</title>
+    <meta
+      name="description"
+      content="Go long or short on the hourly price of an NVIDIA H100 without publishing your position. A testnet protocol built on Zama's FHEVM."
+    />
+    <meta name="theme-color" content="#ddd9d6" />
+    <meta property="og:title" content="Obsura Finance" />
+    <meta property="og:description" content="GPU compute futures with encrypted positions. Testnet only." />
+    <meta property="og:type" content="website" />
+    <link rel="canonical" href="https://obsura-finance.pages.dev/" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./site.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <a class="button skip" href="#main">Skip to content</a>
+      <header class="topbar site-bar">
+        <a class="brand" href="/" aria-label="Obsura, home"
+          ><svg viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="9" fill="var(--ink)" />
+            <g fill="var(--on-ink)">
+              <path d="M16 7a9 9 0 0 0 0 18z" />
+              <circle cx="19" cy="9.4" r="1.35" />
+              <circle cx="19" cy="13.8" r="1.35" />
+              <circle cx="19" cy="18.2" r="1.35" />
+              <circle cx="19" cy="22.6" r="1.35" />
+              <circle cx="23" cy="13.8" r="1.1" />
+              <circle cx="23" cy="18.2" r="1.1" />
+            </g></svg
+          ><span>Obsura</span></a
+        >
+        <nav class="site-nav" aria-label="Main">
+          <a href="#private">Privacy</a>
+          <a href="#how">How it works</a>
+          <a href="#status">Status</a>
+        </nav>
+        <a class="button" href="https://obsura-finance.morrow-app.workers.dev">Open the app</a>
+      </header>
+      <main id="main" tabindex="-1">
+        <section class="intro">
+          <h1>Hedge GPU costs without showing your hand</h1>
+          <p class="lede">
+            Obsura is a futures market for the hourly price of an NVIDIA H100. Your direction, size, collateral and result stay encrypted
+            onchain, and only you can decrypt them.
+          </p>
+          <div class="row">
+            <a class="button button-large" href="https://obsura-finance.morrow-app.workers.dev">Open the app</a>
+            <a class="link" href="#how">See how it works</a>
+          </div>
+        </section>
+        <figure class="showcase">
+          <img
+            src="./portfolio.webp"
+            width="1920"
+            height="1040"
+            fetchpriority="high"
+            alt="The Obsura portfolio after its owner decrypts it: equity of $1,180.00, unrealised PnL of plus $240.00 and a table of two positions."
+          />
+          <figcaption class="muted small">The app on a local test network, with simulated prices and test funds.</figcaption>
+        </figure>
+
+        <section id="private" class="part" aria-labelledby="private-title">
+          <div class="stack">
+            <h2 id="private-title">What stays private</h2>
+            <p class="lede">
+              A hedge on a public chain tells competitors how much capacity you depend on and where you get liquidated. Obsura encrypts
+              those numbers and still enforces margin.
+            </p>
+          </div>
+          <div class="grid grid-half grid-stretch">
+            <div class="card">
+              <div class="card-head"><h3>Only you can see</h3></div>
+              <ul class="plain-rows">
+                <li>Direction, quantity and value of a position</li>
+                <li>Collateral and trading balance</li>
+                <li>PnL, equity and margin</li>
+                <li>Whether an order was accepted or a position liquidated</li>
+              </ul>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Anyone can see</h3></div>
+              <ul class="plain-rows">
+                <li>Your wallet address and when you traded</li>
+                <li>The series and entry price</li>
+                <li>Amounts you shield or unshield</li>
+                <li>Prices, contract terms and code</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="how" class="part" aria-labelledby="how-title">
+          <h2 id="how-title">How it works</h2>
+          <ol class="steps-prose card">
+            <li>
+              <p>
+                Your browser encrypts the direction, size and collateral. The contract checks margin and balance without decrypting them.
+              </p>
+            </li>
+            <li>
+              <p>
+                A clearing pool sets aside the most your position could win within the price limits. You can never lose more than your
+                collateral and fee.
+              </p>
+            </li>
+            <li><p>Anyone can run a margin check. It looks the same onchain whether or not the position closes.</p></li>
+            <li><p>After expiry, the first published price settles the position in cUSDC. No GPU time changes hands.</p></li>
+          </ol>
+        </section>
+
+        <section id="status" class="part" aria-labelledby="status-title">
+          <h2 id="status-title">Where it stands</h2>
+          <div class="card">
+            <dl class="rows">
+              <div>
+                <dt>Contracts and app</dt>
+                <dd>Built and tested locally</dd>
+              </div>
+              <div>
+                <dt>BNB testnet</dt>
+                <dd>Not deployed yet</dd>
+              </div>
+              <div>
+                <dt>GPU prices</dt>
+                <dd>Simulated</dd>
+              </div>
+              <div>
+                <dt>Funds</dt>
+                <dd>Test tokens with no value</dd>
+              </div>
+              <div>
+                <dt>Security audit</dt>
+                <dd>None</dd>
+              </div>
+            </dl>
+          </div>
+          <p class="muted">Obsura hides amounts. It does not make you anonymous, and its privacy depends on Zama's testnet.</p>
+        </section>
+      </main>
+      <footer class="site-foot muted small">
+        <span>Obsura Finance</span>
+        <a class="link" href="https://github.com/mustywalletdev/obsura-finance">Source code</a>
+      </footer>
+    </div>
+  </body>
+</html>
