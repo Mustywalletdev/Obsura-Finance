@@ -16,9 +16,9 @@ export const formatDateTime = (seconds: bigint | number) =>
 
 export function formatDuration(seconds: number) {
   const s = Math.abs(Math.round(seconds));
-  if (s < 90) return `${s}s`;
+  if (s < 90) return `${s} sec`;
   if (s < 5_400) return `${Math.round(s / 60)} min`;
-  if (s < 172_800) return `${Math.round(s / 3_600)} h`;
+  if (s < 172_800) return `${Math.round(s / 3_600)} hours`;
   return `${Math.round(s / 86_400)} days`;
 }
 

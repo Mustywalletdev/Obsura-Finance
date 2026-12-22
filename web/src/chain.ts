@@ -1,14 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useZamaSDK } from '@zama-fhe/react-sdk';
-import { useEffect, useState } from 'react';
-import {
-  BaseError, ContractFunctionRevertedError, parseEventLogs, UserRejectedRequestError, type Abi, type Address, type Hex,
-} from 'viem';
+import type { ZamaSDK } from '@zama-fhe/sdk';
+import { useEffect, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
+import { BaseError, ContractFunctionRevertedError, parseEventLogs, UserRejectedRequestError, type Abi, type Address, type Hex } from 'viem';
 import { useAccount } from 'wagmi';
 import { getPublicClient, simulateContract, switchChain, waitForTransactionReceipt, writeContract } from 'wagmi/actions';
 
 import { clearinghouseAbi, oracleAbi } from './abi';
-import { chain, deployment, tokenAbi, usdcAbi, wagmiConfig } from './config';
+import { chain, deployment, explorerUrl, loadSdk, tokenAbi, usdcAbi, wagmiConfig } from './config';
 
 export const client = getPublicClient(wagmiConfig, { chainId: chain.id })!;
 const d = deployment!;
@@ -76,7 +75,8 @@ export function usePositions(trader: Address | undefined) {
       const ids = await client.readContract({ ...house, functionName: 'positionsOf', args: [trader!] });
       return Promise.all(
         [...ids].reverse().map(async (id) => ({
-          id, ...(await client.readContract({ ...house, functionName: 'getPosition', args: [id] })),
+          id,
+          ...(await client.readContract({ ...house, functionName: 'getPosition', args: [id] })),
         })),
       );
     },
@@ -123,52 +123,81 @@ export const useIsReporter = (account: Address | undefined) =>
     queryFn: () => client.readContract({ ...oracle, functionName: 'isReporter', args: [account!] }),
   });
 
-/** Chain time in seconds, ticking locally between blocks. */
-export function useNow() {
-  const { data } = useQuery({
+/** State only the operator can change, plus the facts that decide whether they can. */
+export const useOperator = () =>
+  useQuery({
+    queryKey: ['operator'],
+    enabled,
+    queryFn: async () => {
+      const [owner, oracleOwner, paused, unsettled, positions] = await Promise.all([
+        client.readContract({ ...house, functionName: 'owner' }),
+        client.readContract({ ...oracle, functionName: 'owner' }),
+        client.readContract({ ...house, functionName: 'openingPaused' }),
+        client.readContract({ ...house, functionName: 'unsettledPositions' }),
+        client.readContract({ ...house, functionName: 'positionCount' }),
+      ]);
+      return { owner, oracleOwner, paused, unsettled: Number(unsettled), positions: Number(positions) };
+    },
+  });
+
+export const sameAddress = (a: string | undefined, b: string | undefined) => Boolean(a && b && a.toLowerCase() === b.toLowerCase());
+
+/** Chain time in seconds, advancing in steps so a screen re-renders only as often as it needs to. */
+export function useNow(step = 5) {
+  const { data: offset = 0 } = useQuery({
     queryKey: ['time'],
     queryFn: async () => {
       const { timestamp } = await client.getBlock();
       return Number(timestamp) - Math.floor(Date.now() / 1000);
     },
   });
-  const [, tick] = useState(0);
+  const read = () => Math.floor(Date.now() / 1000 / step) * step;
+  const [now, setNow] = useState(read);
   useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    const timer = setInterval(() => setNow(read()), 1000);
     return () => clearInterval(timer);
-  }, []);
-  return Math.floor(Date.now() / 1000) + (data ?? 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `read` depends only on `step`
+  }, [step]);
+  return now + offset;
 }
 
 // -- Writes -----------------------------------------------------------------------------------
 
 const MESSAGES: Record<string, string> = {
-  PriceMoved: 'The benchmark changed while you were confirming. Review the new price and submit again.',
-  StalePrice: 'The benchmark is too old to trade on. Advance the simulation, then try again.',
-  MarketExpired: 'This series has expired.',
-  OpeningIsPaused: 'New positions are paused.',
-  UpdateTooSoon: 'The benchmark was updated less than 30 seconds ago. Wait a moment and try again.',
-  DeviationTooLarge: 'A single update can move the benchmark by at most 25%.',
-  InvalidPrice: 'That price is outside the contract’s price bounds.',
+  PriceMoved: 'The price changed while you were confirming. Check the new price, then submit again.',
+  StalePrice: 'The price is more than 6 hours old. Advance it on the Market page, then try again.',
+  MarketExpired: 'This series has expired. Choose another one.',
+  OpeningIsPaused: 'The operator has paused new positions. You can still manage and settle existing ones.',
+  UpdateTooSoon: 'The price was updated less than 30 seconds ago. Wait a moment, then try again.',
+  DeviationTooLarge: 'One update can move the price by at most 25%. Enter a closer price.',
+  InvalidPrice: 'That price is outside the contract’s limits. Enter one between $1.00 and $5.00.',
   SettlementPriceAlreadyFixed: 'The settlement price is already fixed.',
   PositionNotActive: 'This position is already settled.',
-  NotSettlementRound: 'No benchmark has been published since expiry yet.',
+  NotSettlementRound: 'No price has been published since expiry. Advance the price first.',
   MarketAlreadyRolled: 'The next series is already open.',
+  PositionsOutstanding: 'Some positions are still open. Settle them all before you withdraw the pool.',
+  OwnableUnauthorizedAccount: 'Only the operator wallet can do this. Connect that wallet, then try again.',
 };
+
+const DECLINED = 'You declined the request in your wallet. Nothing was sent.';
 
 export function explainError(error: unknown): string {
   if (error instanceof BaseError) {
-    if (error.walk((e) => e instanceof UserRejectedRequestError)) return 'You declined the request in your wallet.';
+    if (error.walk((e) => e instanceof UserRejectedRequestError)) return DECLINED;
     const reverted = error.walk((e) => e instanceof ContractFunctionRevertedError);
     if (reverted instanceof ContractFunctionRevertedError) {
       const name = reverted.data?.errorName;
-      return (name && MESSAGES[name]) ?? `The contract rejected this transaction${name ? ` (${name})` : ''}.`;
+      return (name && MESSAGES[name]) ?? `The contract rejected this transaction${name ? ` (${name})` : ''}. Nothing changed.`;
     }
+    if (/insufficient funds|exceeds the balance/i.test(error.message))
+      return 'This wallet does not have enough tBNB to pay for gas. Add some, then try again.';
+    if (/fetch failed|HTTP request failed|took too long/i.test(error.message))
+      return 'The network did not respond. Check your connection, then try again.';
     return error.shortMessage;
   }
   const message = error instanceof Error ? error.message : String(error);
-  if (/not entitled to decrypt/i.test(message)) return 'Decryption refused. The onchain access list does not include this wallet.';
-  return /reject|denied/i.test(message) ? 'You declined the request in your wallet.' : message;
+  if (/not entitled to decrypt/i.test(message)) return 'Decryption refused. Only the wallet that owns these values can decrypt them.';
+  return /reject|denied/i.test(message) ? DECLINED : message;
 }
 
 type Contract = { address: Address; abi: Abi | readonly unknown[] };
@@ -176,13 +205,15 @@ export type Tools = {
   account: Address;
   step: (text: string) => void;
   send: (contract: Contract, functionName: string, args?: readonly unknown[]) => Promise<Hex>;
-  encrypt: (contract: Address, values: { value: bigint | boolean; type: 'ebool' | 'euint32' | 'euint64' }[]) => Promise<{ handles: Hex[]; proof: Hex }>;
-  sdk: ReturnType<typeof useZamaSDK>;
+  encrypt: (
+    contract: Address,
+    values: { value: bigint | boolean; type: 'ebool' | 'euint32' | 'euint64' }[],
+  ) => Promise<{ handles: Hex[]; proof: Hex }>;
+  sdk: () => Promise<ZamaSDK>;
 };
 
-/** Runs a wallet action, exposing its progress, transaction hash and a readable error. */
-export function useAction(run: (tools: Tools) => Promise<unknown>, onDone?: () => void) {
-  const sdk = useZamaSDK();
+/** Runs a wallet action. Progress and errors stay beside the control. Success is a toast, so it survives navigation. */
+export function useAction(run: (tools: Tools) => Promise<unknown>, { success, onDone }: { success: ReactNode; onDone?: () => void }) {
   const cache = useQueryClient();
   const { address, chainId } = useAccount();
   const [step, setStep] = useState<string>();
@@ -191,30 +222,44 @@ export function useAction(run: (tools: Tools) => Promise<unknown>, onDone?: () =
     mutationFn: async () => {
       if (!address) throw new Error('Connect a wallet first.');
       setHash(undefined);
+      let last: Hex | undefined;
       if (chainId !== chain.id) await switchChain(wagmiConfig, { chainId: chain.id });
       await run({
         account: address,
-        sdk,
+        sdk: loadSdk,
         step: setStep,
         encrypt: async (contractAddress, values) => {
           setStep('Encrypting in your browser');
-          const { encryptedValues, inputProof } = await sdk.encrypt({ values, contractAddress, userAddress: address } as Parameters<typeof sdk.encrypt>[0]);
+          const sdk = await loadSdk();
+          const { encryptedValues, inputProof } = await sdk.encrypt({ values, contractAddress, userAddress: address } as Parameters<
+            typeof sdk.encrypt
+          >[0]);
           return { handles: encryptedValues as Hex[], proof: inputProof as Hex };
         },
         send: async (contract, functionName, args = []) => {
           setStep('Confirm in your wallet');
-          const { request } = await simulateContract(wagmiConfig, { ...contract, functionName, args, account: address, chainId: chain.id } as never);
+          const { request } = await simulateContract(wagmiConfig, {
+            ...contract,
+            functionName,
+            args,
+            account: address,
+            chainId: chain.id,
+          } as never);
           const tx = await writeContract(wagmiConfig, request as never);
           setHash(tx);
+          last = tx;
           setStep('Waiting for confirmation');
           const receipt = await waitForTransactionReceipt(wagmiConfig, { hash: tx, chainId: chain.id });
           if (receipt.status !== 'success') throw new Error('The transaction was reverted.');
           return tx;
         },
       });
+      return last;
     },
-    onSuccess: async () => {
+    onSuccess: async (tx) => {
       await cache.invalidateQueries();
+      const url = tx && explorerUrl('tx', tx);
+      toast.success(success, url ? { action: { label: 'View', onClick: () => window.open(url, '_blank', 'noopener') } } : undefined);
       onDone?.();
     },
     onSettled: () => setStep(undefined),
@@ -223,7 +268,6 @@ export function useAction(run: (tools: Tools) => Promise<unknown>, onDone?: () =
     run: () => mutation.mutate(),
     reset: mutation.reset,
     busy: mutation.isPending,
-    done: mutation.isSuccess,
     step,
     hash,
     error: mutation.error ? explainError(mutation.error) : undefined,

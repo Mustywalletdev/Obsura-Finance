@@ -1,57 +1,123 @@
-import { Address, Rows } from '../components/ui';
+import type { ReactNode } from 'react';
+
+import { Address, Private, Public, Rows } from '../components/ui';
 import { chain, deployment, isLocal, zamaContracts } from '../config';
 
-const VISIBILITY: [string, string][] = [
-  ['Position direction', 'Encrypted'], ['Position quantity', 'Encrypted'], ['Notional at entry', 'Encrypted'],
-  ['Collateral and free balance', 'Encrypted'], ['PnL, equity and maintenance margin', 'Encrypted'],
-  ['Whether an order was accepted', 'Encrypted'], ['Whether a position was liquidated', 'Encrypted'], ['Settlement amount', 'Encrypted'],
-  ['Free liquidity in the clearing pool', 'Encrypted from everyone'],
-  ['Your wallet address and transaction times', 'Public'], ['Which series you traded, and when', 'Public'],
-  ['Entry benchmark of a position', 'Public'], ['Benchmark, contract terms and code', 'Public'],
-  ['Amounts you shield or unshield', 'Public'],
+const PRIVATE = [
+  'Direction, quantity and value of a position',
+  'Collateral and trading balance',
+  'PnL, equity and maintenance margin',
+  'Whether an order was accepted',
+  'Whether a position was liquidated',
+  'What a position paid out',
+];
+const PUBLIC = [
+  'Your wallet address',
+  'When you traded, and which series',
+  'The entry price of a position',
+  'Amounts you shield or unshield',
+  'Prices, contract terms and code',
 ];
 
-export function ProtocolPage() {
+export default function ProtocolPage() {
+  const list = (items: string[]) => (
+    <ul className="plain-rows">
+      {items.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
+  );
   return (
     <>
       <header className="page-head">
-        <h1>How Obsura works</h1>
-        <p className="lede">The clearinghouse computes on ciphertext with Zama FHEVM. It never sees your numbers, and neither does whoever runs it.</p>
+        <div>
+          <h1>How Obsura works</h1>
+          <p className="lede">
+            Obsura checks margin, works out PnL and settles positions while the numbers stay encrypted, using Zama’s FHEVM.
+          </p>
+        </div>
       </header>
-      <div className="split split-even">
-        <section>
-          <h2>What others can see</h2>
-          <div className="table-wrap"><table>
-            <thead><tr><th>Information</th><th>Visibility</th></tr></thead>
-            <tbody>{VISIBILITY.map(([what, who]) => (
-              <tr key={what}><td>{what}</td><td><span className={who === 'Public' ? 'tag' : 'tag tag-sealed'}>{who}</span></td></tr>
-            ))}</tbody>
-          </table></div>
+      <div className="grid grid-half grid-stretch">
+        <section className="card" aria-labelledby="private-title">
+          <div className="card-head">
+            <h2 id="private-title">Only you can see</h2>
+            <Private />
+          </div>
+          {list(PRIVATE)}
         </section>
-        <section className="prose">
-          <h2>From order to settlement</h2>
-          <p>Your browser encrypts direction, size and collateral. Zama’s network proves the ciphertexts are well formed, and the clearinghouse checks margin, balance and pool capacity on them without decrypting.</p>
-          <p>Every position is fully reserved. The clearing pool sets aside the most a position could win inside the price bounds, so gains are always covered and a loss never exceeds the position’s collateral.</p>
-          <p>A margin check looks the same onchain whether or not it closes the position. Anyone can run one, and only the position’s owner can decrypt the outcome.</p>
-          <p>After expiry, the first published benchmark becomes the settlement price. Anyone can then settle a position into its owner’s free balance.</p>
-          <h2>Limits you should know</h2>
-          <p>This is not an anonymity system: your address and activity are visible. The benchmark is simulated and the collateral is a mock token. The contracts have not been audited. When every position has settled, the operator can withdraw the pool and learn the combined result of all traders. With a single trader, that is their result. The confidentiality of your values depends on Zama’s testnet coprocessor and key management network.</p>
+        <section className="card" aria-labelledby="public-title">
+          <div className="card-head">
+            <h2 id="public-title">Anyone can see</h2>
+            <Public />
+          </div>
+          {list(PUBLIC)}
         </section>
       </div>
-      <section>
-        <h2>Contracts</h2>
-        <Rows rows={[
-          ['Network', `${isLocal ? 'Local development node' : 'BNB Smart Chain testnet'}, chain ID ${chain.id}`],
-          ...(deployment
-            ? ([
-                ['Obsura clearinghouse', <Address value={deployment.clearinghouse} full />],
-                ['Simulated H100 benchmark', <Address value={deployment.oracle} full />],
-                ['Confidential collateral (cUSDCMock)', <Address value={deployment.collateralToken} full />],
-                ['Underlying mock USDC', <Address value={deployment.underlyingToken} full />],
-              ] as [string, React.ReactNode][])
-            : []),
-          ...(isLocal ? [] : zamaContracts.map(([name, value]) => [`Zama ${name}`, <Address value={value} full />] as [string, React.ReactNode])),
-        ]} />
+      <div className="grid grid-half">
+        <section className="card" aria-labelledby="flow-title">
+          <div className="card-head">
+            <h2 id="flow-title">From order to settlement</h2>
+          </div>
+          <ol className="steps-prose">
+            <li>
+              <p>
+                Your browser encrypts the direction, size and collateral. The contract checks margin and balance without decrypting them.
+              </p>
+            </li>
+            <li>
+              <p>
+                The clearing pool sets aside the most your position could win within the price limits. Your loss can never exceed your
+                collateral and fee.
+              </p>
+            </li>
+            <li>
+              <p>
+                Anyone can run a margin check. It looks the same onchain whether or not the position closes, and only its owner can decrypt
+                the outcome.
+              </p>
+            </li>
+            <li>
+              <p>
+                After expiry, the first published price becomes the settlement price. Anyone can then settle the position into its owner’s
+                trading balance.
+              </p>
+            </li>
+          </ol>
+        </section>
+        <section className="card prose" aria-labelledby="limits-title">
+          <h2 id="limits-title">Know the limits</h2>
+          <p>Obsura hides amounts, but it does not make you anonymous. Your address and activity are visible.</p>
+          <p>Prices are simulated, funds are test tokens and the contracts have not been audited.</p>
+          <p>
+            Once every position has settled, the operator can withdraw the pool and learn the combined result of all traders. If there was
+            only one trader, that is their result.
+          </p>
+          <p>Your privacy also depends on Zama’s testnet, which computes on the encrypted values and holds the decryption keys.</p>
+        </section>
+      </div>
+      <section className="card" aria-labelledby="contracts-title">
+        <div className="card-head">
+          <h2 id="contracts-title">Contracts</h2>
+          {deployment && (
+            <a className="link" href="#/operator">
+              Operator tools
+            </a>
+          )}
+        </div>
+        <Rows
+          rows={[
+            ['Network', `${isLocal ? 'Local test network' : 'BNB Smart Chain testnet'}, chain ID ${chain.id}`],
+            ...(deployment
+              ? ([
+                  ['Obsura clearinghouse', <Address value={deployment.clearinghouse} />],
+                  ['Simulated H100 price', <Address value={deployment.oracle} />],
+                  ['cUSDC (test token)', <Address value={deployment.collateralToken} />],
+                  ['USDC (test token)', <Address value={deployment.underlyingToken} />],
+                ] as [string, ReactNode][])
+              : [['Obsura clearinghouse', 'Not deployed yet'] as [string, ReactNode]]),
+            ...(isLocal ? [] : zamaContracts.map(([name, value]) => [`Zama ${name}`, <Address value={value} />] as [string, ReactNode])),
+          ]}
+        />
       </section>
     </>
   );

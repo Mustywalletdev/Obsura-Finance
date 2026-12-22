@@ -1,158 +1,341 @@
+import { ArrowLeft, EyeOff, Info, LockOpen } from 'lucide-react';
 import { useState } from 'react';
 import type { Hex } from 'viem';
 import { useAccount } from 'wagmi';
 
-import { house, POSITION_STATUS, useAction, useActivity, useMarkets, useNow, usePosition } from '../chain';
-import { ActionStatus, Address, AmountForm, Rows, Sealed } from '../components/ui';
+import { house, POSITION_STATUS, sameAddress, useAction, useActivity, useMarkets, useNow, useOperator, usePosition } from '../chain';
+import { Pnl, positionHandles, Status } from '../components/position';
+import { ActionStatus, Address, AmountForm, FieldError, LoadError, PageSkeleton, Rows, Sealed } from '../components/ui';
 import { formatDateTime, formatPrice, formatQuantity, formatUsd, parseUsd } from '../format';
 import { useReveal } from '../reveal';
 import { liquidationPrice } from '../terms';
-import { Pnl, positionHandles, Status } from './Portfolio';
 
 const STAGES = POSITION_STATUS.slice(1);
 const usd = (v: bigint) => formatUsd(v);
+const amountProblem = (text: string) => (parseUsd(text) ? undefined : 'Enter an amount above zero, such as 100.00.');
 
-export function PositionPage({ id }: { id: bigint }) {
+const Back = () => (
+  <a className="back" href="#/portfolio">
+    <ArrowLeft aria-hidden="true" />
+    Portfolio
+  </a>
+);
+
+/** Equity against the maintenance margin that would close the position. */
+function MarginMeter({ equity, maintenance }: { equity: bigint; maintenance: bigint }) {
+  if (maintenance === 0n) return null;
+  const ratio = Number(equity) / Number(maintenance);
+  const scale = Math.max(3, ratio * 1.15);
+  return (
+    <div className="meter">
+      <div className="meter-track" aria-hidden="true">
+        <div className="meter-fill" style={{ width: `${(ratio / scale) * 100}%` }} />
+        <div className="meter-mark" style={{ left: `${(1 / scale) * 100}%` }} />
+      </div>
+      <p className="small">
+        Equity is <strong>{ratio.toFixed(1)} times</strong> the maintenance margin. The position closes below 1.
+      </p>
+    </div>
+  );
+}
+
+export default function PositionPage({ id }: { id: bigint }) {
   const { address } = useAccount();
-  const { data: p, error: missing } = usePosition(id);
-  const { data: markets } = useMarkets();
+  const positionQuery = usePosition(id);
+  const marketsQuery = useMarkets();
+  const { data: operator } = useOperator();
   const { data: activity, error: activityError } = useActivity(id);
   const { get, reveal, hide, any, busy, error } = useReveal();
   const now = useNow();
   const [add, setAdd] = useState('');
   const [remove, setRemove] = useState('');
 
-  const check = useAction(({ send }) => send(house, 'checkMargin', [id]));
-  const settle = useAction(({ send }) => send(house, 'settlePosition', [id]));
-  const change = (functionName: string, text: string) => async ({ encrypt, send }: Parameters<Parameters<typeof useAction>[0]>[0]) => {
-    const { handles, proof } = await encrypt(house.address, [{ value: parseUsd(text)!, type: 'euint64' }]);
-    await send(house, functionName, [id, handles[0], proof]);
-  };
-  const addAction = useAction(change('addCollateral', add), () => setAdd(''));
-  const removeAction = useAction(change('removeCollateral', remove), () => setRemove(''));
+  const updated = 'Position updated. Decrypt it again to see the new values.';
+  const check = useAction(({ send }) => send(house, 'checkMargin', [id]), { success: updated });
+  const settle = useAction(({ send }) => send(house, 'settlePosition', [id]), {
+    success: 'Position settled. The payout is in its owner’s trading balance.',
+  });
+  const change =
+    (functionName: string, text: string) =>
+    async ({ encrypt, send }: Parameters<Parameters<typeof useAction>[0]>[0]) => {
+      const { handles, proof } = await encrypt(house.address, [{ value: parseUsd(text)!, type: 'euint64' }]);
+      await send(house, functionName, [id, handles[0], proof]);
+    };
+  const addAction = useAction(change('addCollateral', add), { success: updated, onDone: () => setAdd('') });
+  const removeAction = useAction(change('removeCollateral', remove), { success: updated, onDone: () => setRemove('') });
 
-  if (missing) return <header className="page-head"><h1>Position not found</h1><p className="lede"><a href="#/portfolio">Back to portfolio</a></p></header>;
-  const market = markets?.find((m) => m.id === p?.marketId);
-  if (!p || !market) return <p className="loading">Reading the position…</p>;
+  if (operator && (id < 1n || id > BigInt(operator.positions))) {
+    return (
+      <section className="card empty">
+        <h1>No position #{id.toString()}</h1>
+        <p>{operator.positions === 0 ? 'No positions have been opened yet.' : `Positions are numbered 1 to ${operator.positions}.`}</p>
+        <a className="button" href="#/portfolio">
+          Go to your portfolio
+        </a>
+      </section>
+    );
+  }
+  const p = positionQuery.data;
+  const market = marketsQuery.data?.find((m) => m.id === p?.marketId);
+  if (!p || !market) {
+    if (positionQuery.isError || marketsQuery.isError)
+      return (
+        <LoadError
+          what="this position"
+          retry={() => {
+            void positionQuery.refetch();
+            void marketsQuery.refetch();
+          }}
+        />
+      );
+    return <PageSkeleton blocks={[8, 3, 22]} />;
+  }
 
-  const mine = address?.toLowerCase() === p.trader.toLowerCase();
-  const expired = now >= Number(market.expiry);
+  const mine = sameAddress(address, p.trader);
   const settled = p.status === 5;
-  const stage = p.status === 3 && expired ? 4 : p.status;
-  const [quantity, collateral, isLong] = [p.quantity, p.collateral, p.isLong].map((h) => get(h as Hex));
-  const liquidation = !settled && typeof quantity === 'bigint' && typeof collateral === 'bigint' && isLong !== undefined
-    ? liquidationPrice(market.params, isLong ? 'long' : 'short', quantity, BigInt(p.entryPrice), collateral) : undefined;
-  const amountProblem = (text: string) => (parseUsd(text) ? undefined : 'Enter an amount above zero, with at most 6 decimals.');
+  const stage = p.status === 3 && now >= Number(market.expiry) ? 4 : p.status;
+  const [quantity, collateral, isLong, equity, maintenance] = [p.quantity, p.collateral, p.isLong, p.equity, p.maintenanceMargin].map((h) =>
+    get(h as Hex),
+  );
+  const closed = get(p.accepted as Hex) === false || get(p.liquidated as Hex) === true;
+  const liquidation =
+    !settled && !closed && typeof quantity === 'bigint' && typeof collateral === 'bigint' && isLong !== undefined
+      ? liquidationPrice(market.params, isLong ? 'long' : 'short', quantity, BigInt(p.entryPrice), collateral)
+      : undefined;
 
   return (
     <>
-      <header className="page-head page-head-row">
+      <header className="page-head">
         <div>
-          <p className="crumb"><a href="#/portfolio">Portfolio</a></p>
+          <Back />
           <h1>H100 position #{id.toString()}</h1>
-          <p className="lede">Opened {formatDateTime(p.openedAt)} by <Address value={p.trader} />{mine && ' (you)'}. <Status position={p} />.</p>
+          <p className="lede">
+            <Status position={p} />. Opened {formatDateTime(p.openedAt)} by {mine ? 'you' : <Address value={p.trader} />}.
+          </p>
         </div>
-        <div className="button-row">
-          {any && <button className="button button-secondary" onClick={hide}>Hide values</button>}
-          <button className="button" disabled={busy || !address} onClick={() => reveal(positionHandles(p))}>{busy ? 'Decrypting…' : 'Decrypt this position'}</button>
-        </div>
+        {mine && (
+          <div className="row">
+            {any && (
+              <button className="button button-quiet" onClick={hide}>
+                <EyeOff aria-hidden="true" />
+                Hide values
+              </button>
+            )}
+            <button className="button" disabled={busy} onClick={() => reveal(positionHandles(p))}>
+              <LockOpen aria-hidden="true" />
+              {busy ? 'Decrypting…' : 'Decrypt position'}
+            </button>
+          </div>
+        )}
       </header>
-      {!mine && <p className="notice">This position belongs to another wallet. You can see that it exists, but the network will refuse to decrypt its values for you.</p>}
-      {error && <p className="field-error">{error}</p>}
+      {!mine && (
+        <div className="notice">
+          <Info aria-hidden="true" />
+          <div>
+            <p>This position belongs to another wallet. You can see that it exists, but only its owner can decrypt its values.</p>
+            {address && (
+              <button className="link" disabled={busy} onClick={() => reveal(positionHandles(p))}>
+                {busy ? 'Asking the network…' : 'Try to decrypt it anyway'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {error && <FieldError>{error}</FieldError>}
       {get(p.accepted as Hex) === false && (
-        <p className="notice">This order was voided. It failed an encrypted check on margin, balance, size or pool capacity, and no money moved.</p>
+        <div className="notice">
+          <Info aria-hidden="true" />
+          <p>
+            This order was not accepted, and no money moved. It failed a check on margin, balance, size or pool capacity. Check your trading
+            balance, then try a smaller order.
+          </p>
+        </div>
       )}
 
-      <ol className="lifecycle" aria-label="Position lifecycle">
+      <ol className="lifecycle" aria-label="Position stages">
         {STAGES.map((name, i) => (
-          <li key={name} className={i + 1 < stage || settled ? 'past' : i + 1 === stage ? 'current' : ''} aria-current={i + 1 === stage ? 'step' : undefined}>{name}</li>
+          <li
+            key={name}
+            className={i + 1 < stage || settled ? 'past' : i + 1 === stage ? 'current' : ''}
+            aria-current={i + 1 === stage ? 'step' : undefined}
+          >
+            <span>{name}</span>
+          </li>
         ))}
       </ol>
 
-      <div className="split split-even">
-        <section>
-          <h2>Position</h2>
-          <Rows rows={[
-            ['Direction', <Sealed handle={p.isLong as Hex}>{(v: boolean) => (v ? 'Long' : 'Short')}</Sealed>],
-            ['Quantity', <Sealed handle={p.quantity as Hex}>{(v: bigint) => `${formatQuantity(v)} GPU hours`}</Sealed>],
-            ['Notional at entry', <Sealed handle={p.notional as Hex}>{usd}</Sealed>],
-            ['Entry benchmark', formatPrice(p.entryPrice)],
-            ['Expiry', formatDateTime(market.expiry)],
-            ['Settlement benchmark', market.settlementPrice ? formatPrice(market.settlementPrice) : 'Not fixed yet'],
-            ['Opening fee', <Sealed handle={p.fee as Hex}>{usd}</Sealed>],
-            ['Paid out', <Sealed handle={p.payout as Hex}>{usd}</Sealed>],
-          ]} />
+      <div className="grid grid-half">
+        <section className="card" aria-labelledby="risk-title">
+          <div className="card-head">
+            <h2 id="risk-title">{settled ? 'Result' : 'PnL and margin'}</h2>
+            <span className="muted small">
+              At {formatPrice(p.lastRiskPrice)}, {formatDateTime(p.lastRiskAt)}
+            </span>
+          </div>
+          <p className="figure">
+            <Pnl position={p} />
+          </p>
+          <p className="hint">{settled ? 'Realised PnL' : 'Unrealised PnL'}</p>
+          <Rows
+            rows={[
+              ['Collateral', <Sealed handle={p.collateral as Hex}>{usd}</Sealed>],
+              ['Equity', <Sealed handle={p.equity as Hex}>{usd}</Sealed>],
+              ['Maintenance margin', <Sealed handle={p.maintenanceMargin as Hex}>{usd}</Sealed>],
+              ...(liquidation ? [['Estimated liquidation price', formatPrice(liquidation)] as [string, string]] : []),
+              ['Liquidated', <Sealed handle={p.liquidated as Hex}>{(v: boolean) => (v ? 'Yes' : 'No')}</Sealed>],
+            ]}
+          />
+          {!settled && typeof equity === 'bigint' && typeof maintenance === 'bigint' && (
+            <MarginMeter equity={equity} maintenance={maintenance} />
+          )}
+          <div className="stack" style={{ marginTop: 'var(--s5)' }}>
+            {stage === 3 && (
+              <div>
+                <button className="button button-quiet" onClick={check.run} disabled={check.busy || !address}>
+                  Update at current price
+                </button>
+                <p className="hint">
+                  This also checks margin. If equity is below maintenance the position closes, and only its owner can tell.
+                </p>
+                <ActionStatus action={check} />
+              </div>
+            )}
+            {stage === 4 && (
+              <div>
+                <button className="button" onClick={settle.run} disabled={settle.busy || !market.settlementPrice || !address}>
+                  Settle position
+                </button>
+                {!market.settlementPrice && (
+                  <p className="hint">
+                    This series has no settlement price yet. <a href="#/">Fix it on the Market page</a> first.
+                  </p>
+                )}
+                <ActionStatus action={settle} />
+              </div>
+            )}
+            {!address && !settled && <p className="hint">Connect a wallet to do this.</p>}
+            {settled && mine && (
+              <div>
+                <a className="button" href="#/funds/withdraw">
+                  Withdraw funds
+                </a>
+              </div>
+            )}
+          </div>
         </section>
-        <section>
-          <h2>{settled ? 'Result' : 'Risk'}</h2>
-          <Rows rows={[
-            [settled ? 'Realised PnL' : 'Unrealised PnL', <Pnl position={p} />],
-            ['Collateral', <Sealed handle={p.collateral as Hex}>{usd}</Sealed>],
-            ['Equity', <Sealed handle={p.equity as Hex}>{usd}</Sealed>],
-            ['Maintenance margin', <Sealed handle={p.maintenanceMargin as Hex}>{usd}</Sealed>],
-            ['Liquidated', <Sealed handle={p.liquidated as Hex}>{(v: boolean) => (v ? 'Yes' : 'No')}</Sealed>],
-            ...(liquidation ? [['Estimated liquidation benchmark', formatPrice(liquidation)] as [string, string]] : []),
-          ]} />
-          <p className="hint">Computed under FHE at {formatPrice(p.lastRiskPrice)}, {formatDateTime(p.lastRiskAt)}.</p>
-          {stage === 3 && (
-            <>
-              <button className="button button-secondary" onClick={check.run} disabled={check.busy || !address}>Recalculate at current benchmark</button>
-              <p className="hint">Also enforces margin: if equity is below maintenance the position closes, and only its owner can tell.</p>
-              <ActionStatus action={check} success="Recalculated. Decrypt again to read the new values." />
-            </>
-          )}
-          {stage === 4 && (
-            <>
-              <button className="button" onClick={settle.run} disabled={settle.busy || !market.settlementPrice || !address}>Settle position</button>
-              {!market.settlementPrice && <p className="hint">The settlement price must be fixed first, from the <a href="#/">market page</a>.</p>}
-              <ActionStatus action={settle} />
-            </>
-          )}
-          {settled && <p>Settled into the owner’s free balance. {mine && <a href="#/portfolio">Withdraw it from your portfolio.</a>}</p>}
+        <section className="card" aria-labelledby="position-title">
+          <div className="card-head">
+            <h2 id="position-title">Position</h2>
+          </div>
+          <Rows
+            rows={[
+              ['Direction', <Sealed handle={p.isLong as Hex}>{(v: boolean) => (v ? 'Long' : 'Short')}</Sealed>],
+              ['Quantity', <Sealed handle={p.quantity as Hex}>{(v: bigint) => `${formatQuantity(v)} GPU hours`}</Sealed>],
+              ['Value at entry', <Sealed handle={p.notional as Hex}>{usd}</Sealed>],
+              ['Entry price', formatPrice(p.entryPrice)],
+              ['Expires', formatDateTime(market.expiry)],
+              ['Settlement price', market.settlementPrice ? formatPrice(market.settlementPrice) : 'Not fixed yet'],
+              ['Opening fee', <Sealed handle={p.fee as Hex}>{usd}</Sealed>],
+              ['Paid out', <Sealed handle={p.payout as Hex}>{usd}</Sealed>],
+            ]}
+          />
         </section>
       </div>
 
-      {mine && stage === 3 && (
-        <section>
-          <h2>Adjust collateral</h2>
-          <div className="split split-even">
-            <AmountForm label="Add collateral" submit="Add" value={add} onChange={setAdd} action={addAction} problem={amountProblem(add)}
-              hint="Moves from your free balance. Nothing moves if the balance is short." success="Processed. Decrypt again to confirm." />
-            <AmountForm label="Remove collateral" submit="Remove" value={remove} onChange={setRemove} action={removeAction} problem={amountProblem(remove)}
-              hint="Nothing moves if equity would fall below initial margin." success="Processed. Decrypt again to confirm." />
+      {mine && stage === 3 && !closed && (
+        <section className="card" aria-labelledby="collateral-title">
+          <div className="card-head">
+            <h2 id="collateral-title">Change collateral</h2>
+          </div>
+          <div className="grid grid-half">
+            <AmountForm
+              label="Add collateral"
+              submit="Add"
+              value={add}
+              onChange={setAdd}
+              action={addAction}
+              problem={amountProblem(add)}
+              hint="Comes from your trading balance. If you don’t have enough, nothing moves."
+            />
+            <AmountForm
+              label="Remove collateral"
+              submit="Remove"
+              value={remove}
+              onChange={setRemove}
+              action={removeAction}
+              problem={amountProblem(remove)}
+              hint="If this would leave less than the initial margin, nothing moves."
+            />
           </div>
         </section>
       )}
 
-      <section>
-        <h2>History</h2>
-        {activityError ? <p>This RPC no longer serves the blocks for this position. Its transactions are still on BscScan.</p>
-        : !activity ? <p className="loading">Reading events…</p>
-        : (
-          <div className="table-wrap">
+      <section className="card" aria-labelledby="history-title">
+        <div className="card-head">
+          <h2 id="history-title">History</h2>
+          {mine && activity && (
+            <button
+              className="link"
+              disabled={busy}
+              onClick={() =>
+                reveal(
+                  activity.flatMap((log) =>
+                    log.eventName === 'CollateralAdded' || log.eventName === 'CollateralRemoved'
+                      ? [{ handle: log.args.amount as Hex, contract: house.address }]
+                      : [],
+                  ),
+                )
+              }
+            >
+              Decrypt amounts
+            </button>
+          )}
+        </div>
+        {activityError ? (
+          <p className="muted">
+            This network connection no longer has the history for this position. You can still find its transactions on BscScan.
+          </p>
+        ) : !activity ? (
+          <span className="skeleton" style={{ height: '10rem' }} />
+        ) : (
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="History table">
             <table>
-              <thead><tr><th>Event</th><th className="num">Amount</th><th>Block</th><th>Transaction</th></tr></thead>
-              <tbody>{activity.map((log) => (
-                <tr key={`${log.transactionHash}-${log.logIndex}`}>
-                  <td>{log.eventName === 'PositionStatusChanged' ? POSITION_STATUS[log.args.status]
-                    : log.eventName === 'CollateralAdded' ? 'Collateral added'
-                    : log.eventName === 'CollateralRemoved' ? 'Collateral removed'
-                    : log.eventName === 'MarginChecked' ? `Margin check at ${formatPrice(log.args.price)}` : log.eventName}</td>
-                  <td className="num">
-                    {(log.eventName === 'CollateralAdded' || log.eventName === 'CollateralRemoved') && <Sealed handle={log.args.amount as Hex}>{usd}</Sealed>}
-                  </td>
-                  <td>{log.blockNumber.toString()}</td>
-                  <td><Address value={log.transactionHash} kind="tx" /></td>
+              <thead>
+                <tr>
+                  <th>Event</th>
+                  <th className="num">Amount</th>
+                  <th className="num">Block</th>
+                  <th className="num">Transaction</th>
                 </tr>
-              ))}</tbody>
+              </thead>
+              <tbody>
+                {activity.map((log) => (
+                  <tr key={`${log.transactionHash}-${log.logIndex}`}>
+                    <td>
+                      {log.eventName === 'PositionStatusChanged'
+                        ? POSITION_STATUS[log.args.status]
+                        : log.eventName === 'CollateralAdded'
+                          ? 'Collateral added'
+                          : log.eventName === 'CollateralRemoved'
+                            ? 'Collateral removed'
+                            : log.eventName === 'MarginChecked'
+                              ? `Margin check at ${formatPrice(log.args.price)}`
+                              : log.eventName}
+                    </td>
+                    <td className="num">
+                      {(log.eventName === 'CollateralAdded' || log.eventName === 'CollateralRemoved') && (
+                        <Sealed handle={log.args.amount as Hex}>{usd}</Sealed>
+                      )}
+                    </td>
+                    <td className="num">{log.blockNumber.toString()}</td>
+                    <td className="num">
+                      <Address value={log.transactionHash} kind="tx" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </div>
-        )}
-        {mine && activity && (
-          <button className="link" disabled={busy} onClick={() => reveal(activity.flatMap((log) =>
-            log.eventName === 'CollateralAdded' || log.eventName === 'CollateralRemoved' ? [{ handle: log.args.amount as Hex, contract: house.address }] : []))}>
-            Decrypt collateral history
-          </button>
         )}
       </section>
     </>

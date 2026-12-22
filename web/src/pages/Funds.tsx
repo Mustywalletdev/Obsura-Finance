@@ -1,0 +1,191 @@
+import { LockOpen } from 'lucide-react';
+import { useState } from 'react';
+import { useAccount } from 'wagmi';
+
+import { client, house, token, usdc, useAction, useFunds } from '../chain';
+import { ActionStatus, AmountForm, ConnectPrompt, FieldError, LoadError, PageSkeleton, Private, Public, Sealed } from '../components/ui';
+import { isLocal } from '../config';
+import { formatUsd, parseUsd } from '../format';
+import { useReveal } from '../reveal';
+
+const check = (text: string, available: bigint | undefined, where: string) => {
+  const amount = parseUsd(text);
+  if (amount === undefined || amount === 0n) return 'Enter an amount above zero, such as 250.00.';
+  if (available !== undefined && amount > available) return `You have ${formatUsd(available)} in ${where}. Enter that or less.`;
+};
+
+/** Money sits in three places: the public wallet, the shielded token and the clearinghouse balance. */
+export default function FundsPage({ focus }: { focus?: string }) {
+  const { address } = useAccount();
+  const query = useFunds(address);
+  const { get, reveal, busy, error } = useReveal();
+  const [shield, setShield] = useState('');
+  const [deposit, setDeposit] = useState('');
+  const [withdraw, setWithdraw] = useState('');
+  const [unshield, setUnshield] = useState('');
+  const { data } = query;
+
+  const mintAction = useAction(({ send, account }) => send(usdc, 'mint', [account, 10_000_000_000n]), {
+    success: '$10,000 of test USDC added to your wallet.',
+  });
+  const shieldAction = useAction(
+    async ({ send, account, step }) => {
+      const amount = parseUsd(shield)!;
+      const allowance = await client.readContract({ ...usdc, functionName: 'allowance', args: [account, token.address] });
+      if (allowance < amount) {
+        step('Step 1 of 2: approve the transfer');
+        await send(usdc, 'approve', [token.address, amount]);
+      }
+      await send(token, 'wrap', [account, amount]);
+    },
+    { success: 'USDC shielded.', onDone: () => setShield('') },
+  );
+  const depositAction = useAction(
+    async ({ encrypt, send }) => {
+      const { handles, proof } = await encrypt(token.address, [{ value: parseUsd(deposit)!, type: 'euint64' }]);
+      await send(token, 'confidentialTransferAndCall', [house.address, handles[0], proof, '0x']);
+    },
+    { success: 'Deposit processed. Decrypt your balances to confirm the amount.', onDone: () => setDeposit('') },
+  );
+  const withdrawAction = useAction(
+    async ({ encrypt, send }) => {
+      const { handles, proof } = await encrypt(house.address, [{ value: parseUsd(withdraw)!, type: 'euint64' }]);
+      await send(house, 'withdraw', [handles[0], proof]);
+    },
+    { success: 'Withdrawal processed. Decrypt your balances to confirm the amount.', onDone: () => setWithdraw('') },
+  );
+  const unshieldAction = useAction(
+    async ({ sdk, step }) => {
+      step('Confirm in your wallet, then wait for the decryption proof');
+      await (await sdk()).createWrappedToken(token.address).unshield(parseUsd(unshield)!);
+    },
+    { success: 'USDC is back in your wallet.', onDone: () => setUnshield('') },
+  );
+
+  if (!address)
+    return <ConnectPrompt title="Funds">Connect a wallet to add test money and move it into your trading balance.</ConnectPrompt>;
+  if (!data)
+    return query.isError ? <LoadError what="your balances" retry={() => void query.refetch()} /> : <PageSkeleton blocks={[6, 26]} />;
+  const shielded = get(data.shielded) as bigint | undefined;
+  const free = get(data.free) as bigint | undefined;
+
+  return (
+    <>
+      <header className="page-head">
+        <div>
+          <h1>Funds</h1>
+          <p className="lede">Shield USDC to encrypt your balance, then deposit it to trade. Withdraw the same way in reverse.</p>
+        </div>
+        <button
+          className="button"
+          disabled={busy}
+          onClick={() =>
+            reveal([
+              { handle: data.shielded, contract: token.address },
+              { handle: data.free, contract: house.address },
+            ])
+          }
+        >
+          <LockOpen aria-hidden="true" />
+          {busy ? 'Decrypting…' : 'Decrypt balances'}
+        </button>
+      </header>
+      {error && <FieldError>{error}</FieldError>}
+      {data.gas === 0n && !isLocal && (
+        <p className="notice">
+          This wallet has no tBNB, so it can’t pay for gas. Get some from the BNB testnet faucet before you continue.{' '}
+          <a href="https://www.bnbchain.org/en/testnet-faucet" target="_blank" rel="noreferrer">
+            Open the faucet
+          </a>
+        </p>
+      )}
+      <div className="grid grid-third grid-stretch">
+        <section className="card step-card" aria-labelledby="wallet-title">
+          <div>
+            <div className="card-head">
+              <h2 id="wallet-title">Wallet</h2>
+              <Public />
+            </div>
+            <p className="figure">{formatUsd(data.wallet)}</p>
+            <p className="hint">Test USDC. It has no value.</p>
+          </div>
+          <div>
+            <button className="button button-quiet" autoFocus={focus === 'mint'} onClick={mintAction.run} disabled={mintAction.busy}>
+              Get $10,000 test USDC
+            </button>
+            <ActionStatus action={mintAction} />
+          </div>
+          <AmountForm
+            label="Shield USDC"
+            submit="Shield"
+            value={shield}
+            onChange={setShield}
+            action={shieldAction}
+            autoFocus={focus === 'shield'}
+            problem={check(shield, data.wallet, 'your wallet')}
+            hint="Anyone can see the amount you shield."
+          />
+        </section>
+        <section className="card step-card" aria-labelledby="shielded-title">
+          <div>
+            <div className="card-head">
+              <h2 id="shielded-title">Shielded cUSDC</h2>
+              <Private />
+            </div>
+            <p className="figure">
+              <Sealed handle={data.shielded}>{(v: bigint) => formatUsd(v)}</Sealed>
+            </p>
+            <p className="hint">Held by your wallet, with an encrypted balance.</p>
+          </div>
+          <AmountForm
+            label="Deposit to trading balance"
+            submit="Deposit"
+            value={deposit}
+            onChange={setDeposit}
+            action={depositAction}
+            autoFocus={focus === 'deposit'}
+            problem={check(deposit, shielded, 'shielded cUSDC')}
+            hint="The amount is encrypted. If you don’t have enough, nothing moves."
+          />
+          <AmountForm
+            label="Unshield to wallet"
+            submit="Unshield"
+            value={unshield}
+            onChange={setUnshield}
+            action={unshieldAction}
+            autoFocus={focus === 'unshield'}
+            problem={check(unshield, shielded, 'shielded cUSDC')}
+            hint="Makes this amount public. Takes two transactions."
+          />
+        </section>
+        <section className="card step-card" aria-labelledby="trading-title">
+          <div>
+            <div className="card-head">
+              <h2 id="trading-title">Trading balance</h2>
+              <Private />
+            </div>
+            <p className="figure">
+              <Sealed handle={data.free}>{(v: bigint) => formatUsd(v)}</Sealed>
+            </p>
+            <p className="hint">Ready to trade. Collateral in open positions is separate.</p>
+          </div>
+          <AmountForm
+            label="Withdraw to shielded cUSDC"
+            submit="Withdraw"
+            value={withdraw}
+            onChange={setWithdraw}
+            action={withdrawAction}
+            autoFocus={focus === 'withdraw'}
+            problem={check(withdraw, free, 'your trading balance')}
+            hint="The amount is encrypted. If you don’t have enough, nothing moves."
+          />
+          <div>
+            <a className="button button-quiet" href="#/trade">
+              Open a position
+            </a>
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}

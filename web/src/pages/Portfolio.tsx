@@ -1,92 +1,238 @@
+import { EyeOff, LockOpen } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import type { Hex } from 'viem';
 import { useAccount } from 'wagmi';
 
-import { house, POSITION_STATUS, usePositions, type Position } from '../chain';
-import { Funds } from '../components/Funds';
-import { Sealed } from '../components/ui';
-import { formatPrice, formatQuantity, formatSignedUsd, formatUsd } from '../format';
+import { house, useFunds, useOperator, usePositions, type Position } from '../chain';
+import { Pnl, positionHandles, SignedUsd, Status } from '../components/position';
+import { ConnectPrompt, FieldError, LoadError, PageSkeleton, Sealed } from '../components/ui';
+import { formatPrice, formatQuantity, formatUsd } from '../format';
 import { useReveal } from '../reveal';
+import { go } from '../route';
 
-export const positionHandles = (p: Position) =>
-  ([p.accepted, p.isLong, p.quantity, p.notional, p.collateral, p.fee, p.pnlIsProfit, p.pnl, p.equity, p.maintenanceMargin, p.liquidated, p.payout] as Hex[])
-    .map((handle) => ({ handle, contract: house.address }));
-
-export function Pnl({ position }: { position: Position }) {
+/** Sums one encrypted field over positions, or returns undefined until every value is decrypted. */
+function useTotals(open: Position[]) {
   const { get } = useReveal();
-  const profit = get(position.pnlIsProfit as Hex);
+  const sum = (read: (p: Position) => bigint | undefined) => {
+    let total = 0n;
+    for (const p of open) {
+      const value = read(p);
+      if (value === undefined) return undefined;
+      total += value;
+    }
+    return total;
+  };
+  return {
+    equity: sum((p) => get(p.equity as Hex) as bigint | undefined),
+    collateral: sum((p) => get(p.collateral as Hex) as bigint | undefined),
+    pnl: sum((p) => {
+      const [pnl, profit] = [get(p.pnl as Hex) as bigint | undefined, get(p.pnlIsProfit as Hex)];
+      return pnl === undefined || profit === undefined ? undefined : profit ? pnl : -pnl;
+    }),
+  };
+}
+
+function FindPosition() {
+  const { data: operator } = useOperator();
+  const [text, setText] = useState('');
+  const [touched, setTouched] = useState(false);
+  const count = operator?.positions ?? 0;
+  const id = Number(text.replace('#', ''));
+  const problem =
+    count === 0
+      ? 'No positions have been opened yet.'
+      : Number.isInteger(id) && id >= 1 && id <= count
+        ? undefined
+        : `Enter a number from 1 to ${count}.`;
   return (
-    <Sealed handle={position.pnl as Hex}>
-      {(v: bigint) => {
-        const signed = profit ? v : -v;
-        return <span className={signed > 0n ? 'up' : signed < 0n ? 'down' : ''}>{formatSignedUsd(signed)}</span>;
-      }}
-    </Sealed>
+    <section className="card" aria-labelledby="find-title">
+      <div className="card-head">
+        <h2 id="find-title">Find any position</h2>
+      </div>
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          setTouched(true);
+          if (!problem) go(`position/${id}`);
+        }}
+      >
+        <label htmlFor="find">Position number</label>
+        <div className="amount-row">
+          <input
+            id="find"
+            inputMode="numeric"
+            autoComplete="off"
+            value={text}
+            aria-invalid={touched && Boolean(problem)}
+            aria-describedby="find-note"
+            onChange={(e) => {
+              setTouched(false);
+              setText(e.target.value.trim());
+            }}
+          />
+          <button className="button button-quiet">Open</button>
+        </div>
+        {touched && problem ? (
+          <FieldError id="find-note">{problem}</FieldError>
+        ) : (
+          <p className="hint" id="find-note">
+            Anyone can check the margin of a position or settle it. Only its owner can read its values.
+          </p>
+        )}
+      </form>
+    </section>
   );
 }
 
-/** Public status, refined by the private outcome once the owner has decrypted it. */
-export function Status({ position }: { position: Position }) {
-  const { get } = useReveal();
-  if (get(position.accepted as Hex) === false) return <>Voided</>;
-  if (get(position.liquidated as Hex) === true) return <>Liquidated</>;
-  return <>{POSITION_STATUS[position.status]}</>;
-}
-
-export function PortfolioPage() {
+export default function PortfolioPage() {
   const { address } = useAccount();
-  const { data: positions } = usePositions(address);
+  const query = usePositions(address);
+  const { data: funds } = useFunds(address);
   const { reveal, hide, busy, any, error } = useReveal();
-  if (!address) {
+  const positions = query.data;
+  const open = positions?.filter((p) => p.status === 3) ?? [];
+  const totals = useTotals(open);
+
+  if (!address)
     return (
-      <header className="page-head"><h1>Portfolio</h1>
-        <p className="lede">Connect a wallet to see its positions. Values stay sealed until you decrypt them.</p></header>
+      <>
+        <ConnectPrompt title="Portfolio">
+          Connect a wallet to see its positions. Their values stay encrypted until you decrypt them.
+        </ConnectPrompt>
+        <FindPosition />
+      </>
     );
-  }
+  if (!positions)
+    return query.isError ? <LoadError what="your positions" retry={() => void query.refetch()} /> : <PageSkeleton blocks={[6, 10, 20]} />;
+
+  const total = (value: bigint | undefined, show: (v: bigint) => ReactNode) =>
+    value === undefined ? <Sealed handle={undefined} /> : <span className="revealed">{show(value)}</span>;
   return (
     <>
-      <header className="page-head page-head-row">
+      <header className="page-head">
         <div>
           <h1>Portfolio</h1>
-          <p className="lede">Decrypting asks for a signature, not a transaction. Values are shown in this tab only and are cleared when you close it.</p>
+          <p className="lede">Decrypting takes a signature and costs nothing. Values stay in this tab and disappear when you close it.</p>
         </div>
-        <div className="button-row">
-          {any && <button className="button button-secondary" onClick={hide}>Hide values</button>}
-          <button className="button" disabled={busy || !positions?.length} onClick={() => reveal(positions!.flatMap(positionHandles))}>
-            {busy ? 'Decrypting…' : 'Decrypt my positions'}
+        <div className="row">
+          {any && (
+            <button className="button button-quiet" onClick={hide}>
+              <EyeOff aria-hidden="true" />
+              Hide values
+            </button>
+          )}
+          <button
+            className="button"
+            disabled={busy || !funds}
+            onClick={() => reveal([...positions.flatMap(positionHandles), { handle: funds!.free, contract: house.address }])}
+          >
+            <LockOpen aria-hidden="true" />
+            {busy ? 'Decrypting…' : 'Decrypt portfolio'}
           </button>
         </div>
       </header>
-      {error && <p className="field-error">{error}</p>}
-      <section>
-        <h2>Positions</h2>
-        {!positions ? <p className="loading">Reading your positions…</p>
-        : positions.length === 0 ? <p>No positions yet. Deposit collateral below, then <a href="#/trade">open one</a>.</p>
-        : (
-          <div className="table-wrap">
-            <table className="positions">
-              <thead><tr>
-                <th>Position</th><th>Status</th><th>Direction</th><th className="num">GPU hours</th><th className="num">Entry</th>
-                <th className="num">Collateral</th><th className="num">PnL</th><th className="num">Equity</th><th className="num">Maintenance</th>
-              </tr></thead>
-              <tbody>{positions.map((p) => (
-                <tr key={p.id.toString()}>
-                  <td data-label="Position"><a href={`#/position/${p.id}`}>H100 #{p.id.toString()}</a></td>
-                  <td data-label="Status"><Status position={p} /></td>
-                  <td data-label="Direction"><Sealed handle={p.isLong as Hex}>{(v: boolean) => (v ? 'Long' : 'Short')}</Sealed></td>
-                  <td data-label="GPU hours" className="num"><Sealed handle={p.quantity as Hex}>{(v: bigint) => formatQuantity(v)}</Sealed></td>
-                  <td data-label="Entry" className="num">{formatPrice(p.entryPrice)}</td>
-                  <td data-label="Collateral" className="num"><Sealed handle={p.collateral as Hex}>{(v: bigint) => formatUsd(v)}</Sealed></td>
-                  <td data-label="PnL" className="num"><Pnl position={p} /></td>
-                  <td data-label="Equity" className="num"><Sealed handle={p.equity as Hex}>{(v: bigint) => formatUsd(v)}</Sealed></td>
-                  <td data-label="Maintenance" className="num"><Sealed handle={p.maintenanceMargin as Hex}>{(v: bigint) => formatUsd(v)}</Sealed></td>
-                </tr>
-              ))}</tbody>
-            </table>
+      {error && <FieldError>{error}</FieldError>}
+      <div className="tiles">
+        <div className="card tile tile-ink">
+          <h2>Equity in open positions</h2>
+          <p className="figure">{total(totals.equity, formatUsd)}</p>
+        </div>
+        <div className="card tile">
+          <h2>Unrealised PnL</h2>
+          <p className="figure">
+            {total(totals.pnl, (v) => (
+              <SignedUsd value={v} />
+            ))}
+          </p>
+        </div>
+        <div className="card tile">
+          <h2>Trading balance</h2>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <p className="figure">
+              <Sealed handle={funds?.free}>{(v: bigint) => formatUsd(v)}</Sealed>
+            </p>
+            <a className="link" href="#/funds">
+              Manage funds
+            </a>
           </div>
+        </div>
+      </div>
+      <section className="card" aria-labelledby="positions-title">
+        <div className="card-head">
+          <h2 id="positions-title">Positions</h2>
+          <span className="muted small">
+            {open.length} open, {positions.length - open.length} settled
+          </span>
+        </div>
+        {positions.length === 0 ? (
+          <div className="empty">
+            <h3>No positions yet</h3>
+            <p>Deposit funds, then open your first position. The 1-hour demo series lets you see one through to settlement today.</p>
+            <div className="row">
+              <a className="button" href="#/funds">
+                Add funds
+              </a>
+              <a className="button button-quiet" href="#/trade">
+                Open a position
+              </a>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Positions table">
+              <table className="positions">
+                <thead>
+                  <tr>
+                    <th>Position</th>
+                    <th>Status</th>
+                    <th>Direction</th>
+                    <th className="num">GPU hours</th>
+                    <th className="num">Entry price</th>
+                    <th className="num">Collateral</th>
+                    <th className="num">PnL</th>
+                    <th className="num">Equity</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {positions.map((p) => (
+                    <tr key={p.id.toString()}>
+                      <td data-label="Position">
+                        <a className="link" href={`#/position/${p.id}`}>
+                          H100 #{p.id.toString()}
+                        </a>
+                      </td>
+                      <td data-label="Status">
+                        <Status position={p} />
+                      </td>
+                      <td data-label="Direction">
+                        <Sealed handle={p.isLong as Hex}>{(v: boolean) => (v ? 'Long' : 'Short')}</Sealed>
+                      </td>
+                      <td data-label="GPU hours" className="num">
+                        <Sealed handle={p.quantity as Hex}>{(v: bigint) => formatQuantity(v)}</Sealed>
+                      </td>
+                      <td data-label="Entry price" className="num">
+                        {formatPrice(p.entryPrice)}
+                      </td>
+                      <td data-label="Collateral" className="num">
+                        <Sealed handle={p.collateral as Hex}>{(v: bigint) => formatUsd(v)}</Sealed>
+                      </td>
+                      <td data-label="PnL" className="num">
+                        <Pnl position={p} />
+                      </td>
+                      <td data-label="Equity" className="num">
+                        <Sealed handle={p.equity as Hex}>{(v: bigint) => formatUsd(v)}</Sealed>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="hint">PnL and equity date from each position’s last margin check. Open a position to update them.</p>
+          </>
         )}
-        {positions && positions.length > 0 && <p className="hint">PnL and equity are as of each position’s last encrypted margin check. Open a position to recalculate it.</p>}
       </section>
-      <Funds />
+      <FindPosition />
     </>
   );
 }

@@ -1,45 +1,76 @@
-import { useState } from 'react';
+import { TrendingDown, TrendingUp } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useAccount } from 'wagmi';
 
-import { house, useAction, useBenchmark, useFunds, useMarkets, useNow } from '../chain';
-import { ActionStatus, Rows, Sealed } from '../components/ui';
+import { house, useAction, useBenchmark, useFunds, useMarkets, useNow, useOperator } from '../chain';
+import { ActionStatus, FieldError, LoadError, PageSkeleton, Rows, Sealed } from '../components/ui';
+import { useConnectWallet } from '../components/wallet';
 import { formatBps, formatDateTime, formatPrice, formatQuantity, formatUsd, parseQuantity, parseUsd } from '../format';
 import { useReveal } from '../reveal';
+import { go } from '../route';
+import { seriesName } from '../series';
 import { previewOrder } from '../terms';
-import { seriesName } from './Market';
 
-export function TradePage({ marketId }: { marketId?: string }) {
+export default function TradePage({ marketId }: { marketId?: string }) {
   const { address } = useAccount();
-  const { data: markets } = useMarkets();
-  const { data: rounds } = useBenchmark();
+  const wallet = useConnectWallet();
+  const marketsQuery = useMarkets();
+  const roundsQuery = useBenchmark();
   const { data: funds } = useFunds(address);
-  const { get, reveal, busy: revealing } = useReveal();
+  const { data: operator } = useOperator();
+  const { get, reveal, busy: revealing, error: revealError } = useReveal();
   const now = useNow();
   const [side, setSide] = useState<'long' | 'short'>('long');
   const [quantityText, setQuantity] = useState('');
   const [collateralText, setCollateral] = useState('');
   const [reviewing, setReviewing] = useState(false);
+  const review = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (reviewing) review.current?.focus();
+  }, [reviewing]);
 
+  const { data: markets } = marketsQuery;
+  const { data: rounds } = roundsQuery;
   const trading = markets?.filter((m) => now < Number(m.expiry)) ?? [];
   const market = trading.find((m) => m.id.toString() === marketId) ?? trading[0];
   const last = rounds?.[rounds.length - 1];
   const quantity = parseQuantity(quantityText);
   const collateral = parseUsd(collateralText);
 
-  const order = useAction(async ({ encrypt, send }) => {
-    const { handles, proof } = await encrypt(house.address, [
-      { value: side === 'long', type: 'ebool' },
-      { value: quantity!, type: 'euint32' },
-      { value: collateral!, type: 'euint64' },
-    ]);
-    await send(house, 'openPosition', [market!.id, last!.price, ...handles, proof]);
-  }, () => { setReviewing(false); setQuantity(''); setCollateral(''); });
+  const order = useAction(
+    async ({ encrypt, send }) => {
+      const { handles, proof } = await encrypt(house.address, [
+        { value: side === 'long', type: 'ebool' },
+        { value: quantity!, type: 'euint32' },
+        { value: collateral!, type: 'euint64' },
+      ]);
+      await send(house, 'openPosition', [market!.id, last!.price, ...handles, proof]);
+    },
+    { success: 'Order processed. Decrypt your portfolio to see if it was accepted.', onDone: () => go('portfolio') },
+  );
 
-  if (!markets || !last) return <p className="loading">Reading the market from BNB testnet…</p>;
+  if (!markets || !last) {
+    if (marketsQuery.isError || roundsQuery.isError)
+      return (
+        <LoadError
+          what="the market"
+          retry={() => {
+            void marketsQuery.refetch();
+            void roundsQuery.refetch();
+          }}
+        />
+      );
+    return <PageSkeleton blocks={[6, 34]} />;
+  }
   if (!market) {
     return (
-      <header className="page-head"><h1>No series is trading</h1>
-        <p className="lede">Every series has expired. <a href="#/">Open the next one from the market page</a>.</p></header>
+      <section className="card empty">
+        <h1>No series is open</h1>
+        <p>Every series has expired. Open the next one from the market page, then come back to trade it.</p>
+        <a className="button" href="#/">
+          Go to the market
+        </a>
+      </section>
     );
   }
 
@@ -47,95 +78,240 @@ export function TradePage({ marketId }: { marketId?: string }) {
   const price = BigInt(last.price);
   const preview = quantity ? previewOrder(terms, side, quantity, price, collateral ?? 0n) : undefined;
   const free = get(funds?.free) as bigint | undefined;
-  const stale = now - last.at > Number(terms.maxPriceAge);
+  // Money is shown to the cent, so the smallest collateral on offer rounds up to one.
+  const minimum = preview && ((preview.initialMargin + 9_999n) / 10_000n) * 10_000n;
 
-  const problem =
-    !address ? 'Connect a wallet to trade.'
-    : stale ? 'The benchmark is too old to trade on. Advance it from the market page first.'
-    : !quantity ? 'Enter a whole number of GPU hours.'
-    : quantity > BigInt(terms.maxQuantity) ? `The largest position is ${formatQuantity(terms.maxQuantity)} GPU hours.`
-    : !collateral ? 'Enter the collateral to allocate.'
-    : collateral < preview!.initialMargin ? `This size needs at least ${formatUsd(preview!.initialMargin + 9_999n)} of collateral.`
-    : free !== undefined && collateral + preview!.fee > free ? `Collateral and fee exceed your free balance of ${formatUsd(free)}.`
-    : undefined;
-
-  const edit = (set: (v: string) => void) => (value: string) => { order.reset(); setReviewing(false); set(value); };
+  const blocked = operator?.paused
+    ? 'The operator has paused new positions.'
+    : now - last.at > Number(terms.maxPriceAge)
+      ? 'The price is too old to trade on. Advance it on the Market page first.'
+      : undefined;
+  const quantityProblem = !quantity
+    ? 'Enter a whole number of GPU hours.'
+    : quantity > BigInt(terms.maxQuantity)
+      ? `Enter ${formatQuantity(terms.maxQuantity)} GPU hours or fewer.`
+      : undefined;
+  const collateralProblem = !collateral
+    ? 'Enter an amount in dollars.'
+    : preview && collateral < preview.initialMargin
+      ? `This size needs at least ${formatUsd(minimum!)}.`
+      : preview && free !== undefined && collateral + preview.fee > free
+        ? `This and the fee come to more than your ${formatUsd(free)} balance.`
+        : undefined;
+  const ready = !blocked && !quantityProblem && !collateralProblem;
+  const edit =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      order.reset();
+      set(value);
+    };
 
   return (
     <>
       <header className="page-head">
-        <h1>Open a position</h1>
-        <p className="lede">Direction, size and collateral are encrypted in your browser before they reach the chain.</p>
+        <div>
+          <h1>Open a position</h1>
+          <p className="lede">Your browser encrypts the direction, size and collateral before anything is sent.</p>
+        </div>
       </header>
-      <div className="split split-even">
-        <form className="ticket" onSubmit={(e) => { e.preventDefault(); if (!problem) setReviewing(true); }}>
-          <label htmlFor="series">Series</label>
-          <select id="series" value={market.id.toString()} onChange={(e) => { location.hash = `#/trade/${e.target.value}`; }}>
-            {trading.map((m) => <option key={m.id.toString()} value={m.id.toString()}>H100 {seriesName(m)}, expires {formatDateTime(m.expiry)}</option>)}
-          </select>
-          <span className="label" id="side-label">Direction</span>
-          <div className="segmented segmented-wide" role="group" aria-labelledby="side-label">
-            <button type="button" aria-pressed={side === 'long'} onClick={() => { order.reset(); setReviewing(false); setSide('long'); }}>Long<small>Gains if rental prices rise</small></button>
-            <button type="button" aria-pressed={side === 'short'} onClick={() => { order.reset(); setReviewing(false); setSide('short'); }}>Short<small>Gains if rental prices fall</small></button>
-          </div>
-          <label htmlFor="quantity">Quantity, GPU hours</label>
-          <input id="quantity" inputMode="numeric" autoComplete="off" placeholder="1,000" value={quantityText} onChange={(e) => edit(setQuantity)(e.target.value)} />
-          <label htmlFor="collateral">Collateral, USD</label>
-          <input id="collateral" inputMode="decimal" autoComplete="off" placeholder="600.00" value={collateralText} onChange={(e) => edit(setCollateral)(e.target.value)} />
-          <p className="hint">
-            Free balance <Sealed handle={funds?.free}>{(v: bigint) => formatUsd(v)}</Sealed>{' '}
-            {address && free === undefined && funds && (
-              <button type="button" className="link" disabled={revealing} onClick={() => reveal([{ handle: funds.free, contract: house.address }])}>Decrypt</button>
-            )}{' '}
-            <a href="#/portfolio">Add collateral</a>
-          </p>
-          {problem && (quantityText || collateralText || !address || stale) && <p className="field-error">{problem}</p>}
-          {!reviewing && <button className="button button-large" disabled={Boolean(problem) || order.busy}>Review order</button>}
-          {!reviewing && (
-            <ActionStatus action={order} success={<>Order processed. Its outcome is encrypted: <a href="#/portfolio">decrypt it in your portfolio</a> to see whether it was accepted.</>} />
+      <div className={reviewing ? 'grid grid-trade reviewing' : 'grid grid-trade'}>
+        <form
+          className="card ticket"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (address && ready) setReviewing(true);
+          }}
+        >
+          <fieldset disabled={reviewing} style={{ display: 'contents' }}>
+            <div>
+              <label htmlFor="series">Series</label>
+              <select id="series" value={market.id.toString()} onChange={(e) => go(`trade/${e.target.value}`)}>
+                {trading.map((m) => (
+                  <option key={m.id.toString()} value={m.id.toString()}>
+                    H100 {seriesName(m)}, expires {formatDateTime(m.expiry)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div role="group" aria-labelledby="side-label">
+              <span className="label" id="side-label">
+                Direction
+              </span>
+              <div className="sides">
+                <button type="button" aria-pressed={side === 'long'} onClick={() => edit(setSide)('long')}>
+                  <strong>
+                    Long <TrendingUp aria-hidden="true" />
+                  </strong>
+                  <small>You gain if the price rises</small>
+                </button>
+                <button type="button" aria-pressed={side === 'short'} onClick={() => edit(setSide)('short')}>
+                  <strong>
+                    Short <TrendingDown aria-hidden="true" />
+                  </strong>
+                  <small>You gain if the price falls</small>
+                </button>
+              </div>
+            </div>
+            <div className="field-large">
+              <label htmlFor="quantity">Quantity</label>
+              <div className="affix">
+                <input
+                  id="quantity"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="1,000"
+                  value={quantityText}
+                  aria-describedby="quantity-note"
+                  aria-invalid={Boolean(quantityText && quantityProblem)}
+                  onChange={(e) => edit(setQuantity)(e.target.value)}
+                />
+                <span aria-hidden="true">GPU hours</span>
+              </div>
+              {quantityText && quantityProblem ? (
+                <FieldError id="quantity-note">{quantityProblem}</FieldError>
+              ) : (
+                <p className="hint" id="quantity-note">
+                  {preview
+                    ? `Worth ${formatUsd(preview.notional)} at today’s price.`
+                    : `Whole GPU hours, up to ${formatQuantity(terms.maxQuantity)}.`}
+                </p>
+              )}
+            </div>
+            <div className="field-large">
+              <label htmlFor="collateral">Collateral</label>
+              <div className="affix">
+                <input
+                  id="collateral"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="600.00"
+                  value={collateralText}
+                  aria-describedby="collateral-note"
+                  aria-invalid={Boolean(collateralText && collateralProblem)}
+                  onChange={(e) => edit(setCollateral)(e.target.value)}
+                />
+                <span aria-hidden="true">USD</span>
+              </div>
+              {collateralText && collateralProblem ? (
+                <FieldError id="collateral-note">{collateralProblem}</FieldError>
+              ) : (
+                <p className="hint" id="collateral-note">
+                  The most you can lose is this amount and the opening fee.
+                </p>
+              )}
+              <div className="row small">
+                <span className="muted">
+                  Trading balance <Sealed handle={funds?.free}>{(v: bigint) => formatUsd(v)}</Sealed>
+                </span>
+                {address && free === undefined && funds && (
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={revealing}
+                    onClick={() => reveal([{ handle: funds.free, contract: house.address }])}
+                  >
+                    Decrypt balance
+                  </button>
+                )}
+                {minimum !== undefined && !quantityProblem && (
+                  <button type="button" className="link" onClick={() => edit(setCollateral)((Number(minimum) / 1e6).toFixed(2))}>
+                    Use minimum
+                  </button>
+                )}
+                {address && (
+                  <a className="link" href="#/funds/deposit">
+                    Add funds
+                  </a>
+                )}
+              </div>
+              {revealError && <FieldError>{revealError}</FieldError>}
+            </div>
+          </fieldset>
+          {blocked && <FieldError>{blocked}</FieldError>}
+          {address ? (
+            <button className="button button-large button-wide" disabled={!ready || reviewing}>
+              Review order
+            </button>
+          ) : (
+            <button type="button" className="button button-large button-wide" disabled={wallet.isPending} onClick={wallet.run}>
+              Connect wallet to trade
+            </button>
           )}
         </form>
 
-        <section>
-          {!reviewing ? (
-            <>
-              <h2>Order preview</h2>
-              <Rows rows={[
-                ['Entry benchmark (simulated)', formatPrice(last.price)],
-                ['Notional', preview ? formatUsd(preview.notional) : '–'],
-                [`Initial margin (${formatBps(terms.initialMarginBps)})`, preview ? formatUsd(preview.initialMargin) : '–'],
-                [`Maintenance margin (${formatBps(terms.maintenanceMarginBps)})`, preview ? formatUsd(preview.maintenanceMargin) : '–'],
-                [`Opening fee (${formatBps(terms.feeBps)})`, preview ? formatUsd(preview.fee) : '–'],
-                ['Estimated liquidation benchmark', preview?.liquidationPrice ? formatPrice(preview.liquidationPrice) : '–'],
-                ['Most you can lose', collateral && preview ? formatUsd(collateral + preview.fee) : '–'],
-              ]} />
-              <p className="hint">Calculated on this device. Nothing is sent until you confirm.</p>
-            </>
-          ) : (
-            <div className="review">
-              <h2>Confirm your order</h2>
-              <h3>Encrypted before it leaves this browser</h3>
-              <Rows rows={[
+        {!reviewing ? (
+          <section className="card sticky" aria-labelledby="preview-title">
+            <div className="card-head">
+              <h2 id="preview-title">Before you trade</h2>
+              <span className="tag">Simulated price</span>
+            </div>
+            <Rows
+              rows={[
+                ['Entry price', formatPrice(last.price)],
+                ...(preview && !quantityProblem
+                  ? ([
+                      ['Position value', formatUsd(preview.notional)],
+                      [`Initial margin (${formatBps(terms.initialMarginBps)})`, formatUsd(preview.initialMargin)],
+                      [`Maintenance margin (${formatBps(terms.maintenanceMarginBps)})`, formatUsd(preview.maintenanceMargin)],
+                      [`Opening fee (${formatBps(terms.feeBps)})`, formatUsd(preview.fee)],
+                      ...(collateral && !collateralProblem
+                        ? [
+                            ['Estimated liquidation price', preview.liquidationPrice ? formatPrice(preview.liquidationPrice) : 'None'],
+                            ['Most you can lose', formatUsd(collateral + preview.fee)],
+                          ]
+                        : []),
+                    ] as [string, string][])
+                  : []),
+              ]}
+            />
+            <p className="hint">
+              {preview
+                ? 'Worked out on this device. Nothing is sent until you confirm.'
+                : 'Enter a quantity to see margin, fee and liquidation price.'}
+            </p>
+          </section>
+        ) : (
+          <section className="card review sticky" aria-labelledby="review-title">
+            <h2 id="review-title" ref={review} tabIndex={-1}>
+              Confirm your order
+            </h2>
+            <h3>Encrypted, only you can see</h3>
+            <Rows
+              rows={[
                 ['Direction', side === 'long' ? 'Long' : 'Short'],
                 ['Quantity', `${formatQuantity(quantity!)} GPU hours`],
                 ['Collateral', formatUsd(collateral!)],
-                ['Fee, from your free balance', formatUsd(preview!.fee)],
-              ]} />
-              <h3>Visible to anyone</h3>
-              <Rows rows={[
-                ['Your wallet address', 'Yes'],
-                ['Series and entry benchmark', `H100 ${seriesName(market)} at ${formatPrice(last.price)}`],
-                ['That you opened a position', 'Yes'],
-              ]} />
-              <p className="hint">Margin is checked on encrypted values, so a failed check does not revert. The order is voided, no money moves, and only you can see that.</p>
-              <div className="button-row">
-                <button className="button button-large" onClick={order.run} disabled={order.busy}>Encrypt and submit</button>
-                <button className="button button-secondary button-large" onClick={() => setReviewing(false)} disabled={order.busy}>Back</button>
-              </div>
-              <ActionStatus action={order} />
+                ['Fee, from your balance', formatUsd(preview!.fee)],
+              ]}
+            />
+            <h3>Public, anyone can see</h3>
+            <Rows
+              rows={[
+                ['Series', `H100 ${seriesName(market)}`],
+                ['Entry price', formatPrice(last.price)],
+                ['Your wallet', 'Address and time of trade'],
+              ]}
+            />
+            <p className="hint">If the order fails a margin or balance check, no money moves. Only you can see that it failed.</p>
+            <div className="review-actions">
+              <button className="button button-large" onClick={order.run} disabled={order.busy}>
+                Encrypt and submit
+              </button>
+              <button
+                className="button button-quiet button-large"
+                onClick={() => {
+                  order.reset();
+                  setReviewing(false);
+                }}
+                disabled={order.busy}
+              >
+                Edit
+              </button>
             </div>
-          )}
-        </section>
+            <ActionStatus action={order} />
+          </section>
+        )}
       </div>
     </>
   );

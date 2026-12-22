@@ -1,74 +1,185 @@
-import { useEffect, useState } from 'react';
-import { useAccount, useConnect, useDisconnect, useSwitchChain } from 'wagmi';
+import { ArrowLeftRight, BookOpen, ChartLine, LayoutGrid, Moon, Search, Sun, Wallet } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Toaster } from 'sonner';
 
-import { chain, deployment, isLocal } from './config';
-import { shortHex } from './format';
+import { PageSkeleton } from './components/ui';
+import { WalletControl } from './components/wallet';
+import { deployment, isLocal } from './config';
 import { MarketPage } from './pages/Market';
-import { PortfolioPage } from './pages/Portfolio';
-import { PositionPage } from './pages/Position';
-import { ProtocolPage } from './pages/Protocol';
-import { TradePage } from './pages/Trade';
+import { NotDeployed, NotFound } from './pages/Notices';
+import { useRoute } from './route';
+import { toggleTheme, useTheme } from './theme';
 
-const NAV = [['', 'Market'], ['trade', 'Trade'], ['portfolio', 'Portfolio'], ['protocol', 'Protocol']] as const;
+const load = {
+  trade: () => import('./pages/Trade'),
+  portfolio: () => import('./pages/Portfolio'),
+  funds: () => import('./pages/Funds'),
+  position: () => import('./pages/Position'),
+  protocol: () => import('./pages/Protocol'),
+  operator: () => import('./pages/Operator'),
+  palette: () => import('./components/CommandPalette'),
+};
+const TradePage = lazy(load.trade);
+const PortfolioPage = lazy(load.portfolio);
+const FundsPage = lazy(load.funds);
+const PositionPage = lazy(load.position);
+const ProtocolPage = lazy(load.protocol);
+const OperatorPage = lazy(load.operator);
+const CommandPalette = lazy(load.palette);
 
-function useRoute() {
-  const read = () => location.hash.replace(/^#\/?/, '').split('/');
-  const [route, setRoute] = useState(read);
-  useEffect(() => {
-    const onChange = () => { setRoute(read()); window.scrollTo(0, 0); };
-    addEventListener('hashchange', onChange);
-    return () => removeEventListener('hashchange', onChange);
-  }, []);
-  return route;
-}
+const NAV = [
+  ['', 'Market', ChartLine],
+  ['trade', 'Trade', ArrowLeftRight],
+  ['portfolio', 'Portfolio', LayoutGrid],
+  ['funds', 'Funds', Wallet],
+  ['protocol', 'Protocol', BookOpen],
+] as const;
+const PARENT: Record<string, string> = { market: '', position: 'portfolio', operator: 'protocol' };
+const TITLES: Record<string, string> = {
+  '': 'Market',
+  market: 'Market',
+  trade: 'Trade',
+  portfolio: 'Portfolio',
+  funds: 'Funds',
+  position: 'Position',
+  protocol: 'Protocol',
+  operator: 'Operator tools',
+};
 
-function Wallet() {
-  const { address, chainId } = useAccount();
-  const { connect, connectors, isPending, error } = useConnect();
-  const { disconnect } = useDisconnect();
-  const { switchChain } = useSwitchChain();
-  if (!address) {
-    return (
-      <div className="wallet">
-        {error && <span className="wallet-error">{/provider/i.test(error.message) ? 'No wallet found' : 'Not connected'}</span>}
-        <button className="button" disabled={isPending} onClick={() => connect({ connector: connectors[0], chainId: chain.id })}>Connect wallet</button>
-      </div>
-    );
+const Mark = () => (
+  <svg viewBox="0 0 32 32" aria-hidden="true">
+    <rect width="32" height="32" rx="10" fill="var(--accent)" />
+    <g fill="var(--on-accent)">
+      <path d="M16 7a9 9 0 0 0 0 18z" />
+      {[9.4, 13.8, 18.2, 22.6].map((y) => (
+        <circle key={y} cx="19" cy={y} r="1.35" />
+      ))}
+      {[13.8, 18.2].map((y) => (
+        <circle key={y} cx="23" cy={y} r="1.1" />
+      ))}
+    </g>
+  </svg>
+);
+
+function page(name: string, argument: string | undefined): ReactNode {
+  if (!(name in TITLES)) return <NotFound />;
+  if (name === 'protocol') return <ProtocolPage />;
+  if (!deployment) return <NotDeployed />;
+  switch (name) {
+    case 'trade':
+      return <TradePage marketId={argument} />;
+    case 'portfolio':
+      return <PortfolioPage />;
+    case 'funds':
+      return <FundsPage key={argument} focus={argument} />;
+    case 'operator':
+      return <OperatorPage />;
+    case 'position':
+      return argument && /^\d{1,18}$/.test(argument) ? <PositionPage key={argument} id={BigInt(argument)} /> : <NotFound />;
+    default:
+      return <MarketPage focus={argument} />;
   }
-  return (
-    <div className="wallet">
-      {chainId !== chain.id && <button className="button" onClick={() => switchChain({ chainId: chain.id })}>Switch to {isLocal ? 'local node' : 'BNB testnet'}</button>}
-      <span className="mono">{shortHex(address)}</span>
-      <button className="link" onClick={() => disconnect()}>Disconnect</button>
-    </div>
-  );
 }
 
 export function App() {
-  const [page, argument] = useRoute();
-  const needsContracts = page !== 'protocol';
+  const [name, argument] = useRoute();
+  const theme = useTheme();
+  const [searching, setSearching] = useState(false);
+  const [paletteLoaded, setPaletteLoaded] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  const first = useRef(true);
+  const openSearch = () => {
+    setPaletteLoaded(true);
+    setSearching(true);
+  };
+
+  useEffect(() => {
+    document.title = `${TITLES[name] ?? 'Page not found'} | Obsura Finance`;
+  }, [name]);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    // A new page starts at the top, for eyes and for screen readers, unless the link asked for one field.
+    const field = document.activeElement;
+    if (field && field !== main.current && main.current?.contains(field)) {
+      field.scrollIntoView({ block: 'center' });
+      return;
+    }
+    scrollTo(0, 0);
+    main.current?.focus({ preventScroll: true });
+  }, [name]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setPaletteLoaded(true);
+        setSearching((open) => !open);
+      }
+    };
+    addEventListener('keydown', onKey);
+    const timer = setTimeout(() => Object.values(load).forEach((fetchPage) => void fetchPage()), 2_500);
+    return () => {
+      removeEventListener('keydown', onKey);
+      clearTimeout(timer);
+    };
+  }, []);
+
+  const current = PARENT[name] ?? name;
   return (
-    <>
-      <div className="topbar">
-        <a className="wordmark" href="#/">Obsura</a>
-        <nav aria-label="Main">
-          {NAV.map(([path, label]) => (
-            <a key={path} href={`#/${path}`} aria-current={page === path || (path === 'portfolio' && page === 'position') ? 'page' : undefined}>{label}</a>
-          ))}
-        </nav>
-        <Wallet />
-      </div>
-      <p className="testnet-bar">{isLocal ? 'Local development node. Encryption is mocked here.' : 'BNB Smart Chain testnet. Simulated prices, mock collateral, unaudited contracts.'}</p>
-      <main>
-        {needsContracts && !deployment ? (
-          <header className="page-head"><h1>Not deployed yet</h1>
-            <p className="lede">No Obsura contracts are recorded for BNB testnet in this build. <a href="#/protocol">Read how the protocol works.</a></p></header>
-        ) : page === 'trade' ? <TradePage marketId={argument} />
-        : page === 'portfolio' ? <PortfolioPage />
-        : page === 'position' && /^\d+$/.test(argument ?? '') ? <PositionPage key={argument} id={BigInt(argument)} />
-        : page === 'protocol' ? <ProtocolPage />
-        : <MarketPage />}
+    <div className="shell">
+      <a
+        className="button skip"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          main.current?.focus();
+        }}
+      >
+        Skip to content
+      </a>
+      <header>
+        <div className="topbar">
+          <a className="brand" href="#/" aria-label="Obsura, market">
+            <Mark />
+            <span className="brand-name">Obsura</span>
+          </a>
+          <nav className="nav" aria-label="Main">
+            {NAV.map(([path, label, Icon]) => (
+              <a key={path} href={`#/${path}`} aria-current={current === path ? 'page' : undefined}>
+                <Icon aria-hidden="true" />
+                {label}
+              </a>
+            ))}
+          </nav>
+          <div className="tools">
+            <button className="icon-button" onClick={openSearch} aria-label="Search pages and actions" title="Search (Ctrl K)">
+              <Search aria-hidden="true" />
+            </button>
+            <button className="icon-button" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'}>
+              {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+            </button>
+            <WalletControl />
+          </div>
+        </div>
+        <p className="network">
+          {isLocal
+            ? 'Local test network. Encryption is mocked here.'
+            : 'BNB testnet. Prices are simulated, funds have no value and the contracts are unaudited.'}
+        </p>
+      </header>
+      <main id="main" ref={main} tabIndex={-1}>
+        <Suspense fallback={<PageSkeleton />}>{page(name, argument)}</Suspense>
       </main>
-    </>
+      {paletteLoaded && <Suspense>{<CommandPalette open={searching} onOpenChange={setSearching} />}</Suspense>}
+      <Toaster
+        theme={theme}
+        position="bottom-right"
+        mobileOffset={{ bottom: 'calc(6rem + env(safe-area-inset-bottom))' }}
+        duration={6_000}
+        toastOptions={{ style: { fontFamily: 'var(--sans)', borderRadius: 'var(--r-inset)' } }}
+      />
+    </div>
   );
 }
