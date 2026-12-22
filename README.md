@@ -4,7 +4,7 @@ Confidential futures on the price of GPU compute. Obsura lets a trader go long o
 
 > **Status.** The contracts, tests and web app are complete. The contracts are deployed on BNB testnet and the app is connected to them. [What has been verified](#what-has-been-verified) says exactly what ran where. The benchmark is simulated, the collateral is a mock token, and nothing here has been audited.
 
-**Site:** https://obsura-finance.pages.dev · **App:** https://obsura-finance.morrow-app.workers.dev
+**Site:** https://obsura-finance.pages.dev · **App:** https://obsura-finance.pages.dev/app/
 
 **Contracts on BNB testnet:** [ObsuraClearinghouse](https://testnet.bscscan.com/address/0xb52d240383fa6af09221543a74ba09ddae03bf0f) · [SimulatedBenchmarkOracle](https://testnet.bscscan.com/address/0x8929a52a4bd3a7fea50b0686d00e093825567cdd)
 

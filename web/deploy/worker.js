@@ -24,7 +24,11 @@ export default {
   async fetch(request, env) {
     if (request.method !== 'GET' && request.method !== 'HEAD')
       return new Response('Method not allowed', { status: 405, headers: { ...HEADERS, Allow: 'GET, HEAD' } });
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname } = url;
+    // On the public site, /app/ is the app, which runs in its own Worker.
+    if (env.APP && pathname === '/app') return Response.redirect(new URL('/app/', url), 308);
+    if (env.APP && pathname.startsWith('/app/')) return env.APP.fetch(new Request(new URL(pathname.slice(4), url), request));
     const path = pathname === '/' ? 'index.html' : pathname.slice(1);
     const body = Object.hasOwn(files, path)
       ? files[path]

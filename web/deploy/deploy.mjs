@@ -63,6 +63,9 @@ if (target === 'app') {
 } else {
   const projects = await api('GET', 'pages/projects');
   if (!projects.some((project) => project.name === NAME)) await json('POST', 'pages/projects', { name: NAME, production_branch: 'main' });
+  // Lets the site pass /app/ on to the app's Worker.
+  const services = { APP: { service: NAME, environment: 'production' } };
+  await json('PATCH', `pages/projects/${NAME}`, { deployment_configs: { production: { services } } });
   const form = new FormData();
   form.set('manifest', '{}');
   form.set('branch', 'main');
