@@ -1,34 +1,50 @@
-import { useState, type ReactNode } from 'react';
+import { CircleAlert, LoaderCircle, LockKeyhole, Wallet } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
 import type { Hex } from 'viem';
 
 import type { Action } from '../chain';
 import { explorerUrl } from '../config';
 import { shortHex } from '../format';
 import { useReveal } from '../reveal';
+import { ConnectButton } from './wallet';
 
 type Clear = bigint | boolean;
 
-/** A confidential value: a redaction bar until its owner decrypts it. */
+/** A confidential value: a halftone screen until its owner decrypts it. */
 export function Sealed({ handle, children }: { handle: Hex | undefined; children?: (value: never) => ReactNode }) {
   const { get, busy } = useReveal();
   const value = get(handle) as Clear | undefined;
   if (value === undefined) {
     return (
-      <span className={busy ? 'sealed sealed-busy' : 'sealed'} title="Encrypted onchain. Only the owner can decrypt it.">
-        <span className="visually-hidden">Encrypted</span>
+      <span title="Encrypted onchain. Only its owner can decrypt it.">
+        <span className={busy ? 'sealed sealed-busy' : 'sealed'} aria-hidden="true" />
+        <span className="sr">Encrypted</span>
       </span>
     );
   }
   return <span className="revealed">{children ? (children as (v: Clear) => ReactNode)(value) : String(value)}</span>;
 }
 
+export const Private = () => (
+  <span className="tag tag-sealed">
+    <LockKeyhole aria-hidden="true" />
+    Private
+  </span>
+);
+export const Public = () => <span className="tag">Public</span>;
+
 export function Address({ value, kind = 'address', full }: { value: string; kind?: 'address' | 'tx'; full?: boolean }) {
   const href = explorerUrl(kind, value);
   const text = full ? value : shortHex(value);
   return href ? (
-    <a className="mono" href={href} target="_blank" rel="noreferrer" title={value}>{text}</a>
+    <a className="mono" href={href} target="_blank" rel="noreferrer" title={value}>
+      {text}
+      <span className="sr"> (opens BscScan)</span>
+    </a>
   ) : (
-    <span className="mono" title={value}>{text}</span>
+    <span className="mono" title={value}>
+      {text}
+    </span>
   );
 }
 
@@ -45,17 +61,32 @@ export function Rows({ rows }: { rows: [ReactNode, ReactNode][] }) {
   );
 }
 
-/** Progress, transaction link and outcome of an action. */
-export function ActionStatus({ action, success }: { action: Action; success?: ReactNode }) {
-  if (!action.busy && !action.error && !(action.done && (success || action.hash))) return null;
-  return (
-    <div className={action.error ? 'status status-error' : 'status'} role="status">
-      {action.busy && <span>{action.step ?? 'Preparing'}…</span>}
-      {action.error && <span>{action.error}</span>}
-      {!action.busy && !action.error && action.done && <span>{success ?? 'Confirmed.'}</span>}
-      {action.hash && <span> Transaction <Address value={action.hash} kind="tx" /></span>}
-    </div>
-  );
+export const FieldError = ({ id, children }: { id?: string; children: ReactNode }) => (
+  <p className="error" id={id} role="alert">
+    <CircleAlert aria-hidden="true" />
+    <span>{children}</span>
+  </p>
+);
+
+/** Progress and errors of an action, beside the control that started it. */
+export function ActionStatus({ action }: { action: Action }) {
+  if (action.busy) {
+    return (
+      <div className="progress" role="status">
+        <LoaderCircle className="spin" aria-hidden="true" />
+        <span>
+          {action.step ?? 'Preparing'}…
+          {action.hash && (
+            <>
+              {' '}
+              Transaction <Address value={action.hash} kind="tx" />
+            </>
+          )}
+        </span>
+      </div>
+    );
+  }
+  return action.error ? <FieldError>{action.error}</FieldError> : null;
 }
 
 export function AmountForm(props: {
@@ -67,29 +98,86 @@ export function AmountForm(props: {
   disabled?: boolean;
   problem?: string;
   hint?: ReactNode;
-  success?: ReactNode;
+  unit?: string;
+  autoFocus?: boolean;
 }) {
   const [touched, setTouched] = useState(false);
-  const id = props.label.toLowerCase().replaceAll(' ', '-');
+  const id = useId();
+  const invalid = touched && Boolean(props.problem);
   return (
     <form
-      className="amount-form"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        setTouched(true);
+        setTouched(Boolean(props.problem));
         if (!props.problem) props.action.run();
       }}
     >
       <label htmlFor={id}>{props.label}</label>
       <div className="amount-row">
         <input
-          id={id} inputMode="decimal" autoComplete="off" placeholder="0.00" value={props.value}
-          onChange={(e) => { props.action.reset(); setTouched(false); props.onChange(e.target.value); }}
+          id={id}
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0.00"
+          value={props.value}
+          autoFocus={props.autoFocus}
+          aria-invalid={invalid}
+          aria-describedby={`${id}-note`}
+          onChange={(e) => {
+            props.action.reset();
+            setTouched(false);
+            props.onChange(e.target.value);
+          }}
         />
-        <button className="button button-secondary" disabled={props.action.busy || props.disabled}>{props.submit}</button>
+        <button className="button" disabled={props.action.busy || props.disabled}>
+          {props.submit}
+        </button>
       </div>
-      {touched && props.problem ? <p className="field-error">{props.problem}</p> : props.hint && <p className="hint">{props.hint}</p>}
-      <ActionStatus action={props.action} success={props.success} />
+      {invalid ? (
+        <FieldError id={`${id}-note`}>{props.problem}</FieldError>
+      ) : (
+        <p className="hint" id={`${id}-note`}>
+          {props.hint}
+        </p>
+      )}
+      <ActionStatus action={props.action} />
     </form>
+  );
+}
+
+/** Placeholder that holds a page's shape while the chain is read. */
+export function PageSkeleton({ blocks = [16, 22] }: { blocks?: number[] }) {
+  return (
+    <div className="stack" role="status">
+      <span className="sr">Loading from the chain</span>
+      {blocks.map((height, i) => (
+        <span key={i} className="skeleton" style={{ height: `${height}rem` }} />
+      ))}
+    </div>
+  );
+}
+
+export function LoadError({ what, retry }: { what: string; retry: () => void }) {
+  return (
+    <section className="card empty" role="alert">
+      <CircleAlert aria-hidden="true" />
+      <h1>Couldn’t load {what}</h1>
+      <p>The network did not respond. Check your connection, then try again. Your funds and positions are not affected.</p>
+      <button className="button" onClick={retry}>
+        Try again
+      </button>
+    </section>
+  );
+}
+
+export function ConnectPrompt({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="card empty">
+      <Wallet aria-hidden="true" />
+      <h1>{title}</h1>
+      <p>{children}</p>
+      <ConnectButton />
+    </section>
   );
 }

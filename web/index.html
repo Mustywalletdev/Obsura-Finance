@@ -2,11 +2,23 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Confidential, cash-settled GPU compute futures on BNB Smart Chain testnet." />
-    <meta name="theme-color" content="#ffffff" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2312294a'/%3E%3Crect x='6' y='9' width='20' height='4' fill='white'/%3E%3Crect x='6' y='19' width='12' height='4' fill='white'/%3E%3C/svg%3E" />
-    <title>Obsura Finance</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Obsura Finance: private GPU compute futures</title>
+    <meta name="description" content="Go long or short on the hourly price of an NVIDIA H100. Your size, direction and result stay encrypted on BNB Smart Chain testnet." />
+    <meta name="theme-color" content="#e8e8ea" />
+    <meta property="og:title" content="Obsura Finance" />
+    <meta property="og:description" content="GPU compute futures with encrypted positions. Testnet only." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <script>
+      // Runs before first paint so the page never flashes the wrong theme.
+      try {
+        var t = localStorage.getItem('obsura.theme');
+        document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      } catch (e) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
