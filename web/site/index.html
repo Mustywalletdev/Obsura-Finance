@@ -14,138 +14,390 @@
     <meta property="og:type" content="website" />
     <link rel="canonical" href="https://obsura-finance.pages.dev/" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="stylesheet" href="./site.css" />
+    <script type="module" src="./site.js"></script>
   </head>
   <body>
-    <div class="shell">
-      <a class="button skip" href="#main">Skip to content</a>
-      <header class="topbar site-bar">
+    <a class="button skip" href="#main">Skip to content</a>
+    <div class="hero-panel dark" data-theme="dark">
+      <canvas id="light" aria-hidden="true"></canvas>
+      <header class="site-bar">
         <a class="brand" href="/" aria-label="Obsura, home"
-          ><svg viewBox="0 0 32 32" aria-hidden="true">
-            <rect width="32" height="32" rx="9" fill="var(--ink)" />
-            <g fill="var(--on-ink)">
-              <path d="M16 7a9 9 0 0 0 0 18z" />
-              <circle cx="19" cy="9.4" r="1.35" />
-              <circle cx="19" cy="13.8" r="1.35" />
-              <circle cx="19" cy="18.2" r="1.35" />
-              <circle cx="19" cy="22.6" r="1.35" />
-              <circle cx="23" cy="13.8" r="1.1" />
-              <circle cx="23" cy="18.2" r="1.1" />
-            </g></svg
-          ><span>Obsura</span></a
-        >
+          ><svg class="wordmark" viewBox="0 0 608 100" fill="currentColor" aria-hidden="true">
+            <g transform="translate(0)">
+              <path d="M50 0a50 50 0 0 0 0 100z" />
+              <circle cx="60" cy="10" r="6.5" />
+              <circle cx="60" cy="30" r="6.5" />
+              <circle cx="60" cy="50" r="6.5" />
+              <circle cx="60" cy="70" r="6.5" />
+              <circle cx="60" cy="90" r="6.5" />
+              <circle cx="76" cy="20" r="5.2" />
+              <circle cx="76" cy="40" r="5.2" />
+              <circle cx="76" cy="60" r="5.2" />
+              <circle cx="76" cy="80" r="5.2" />
+              <circle cx="90" cy="36" r="3.8" />
+              <circle cx="90" cy="50.5" r="3.8" />
+              <circle cx="90" cy="65" r="3.8" />
+            </g>
+            <g transform="translate(107)"><path d="M0 0h68a25 25 0 0 1 0 50 25 25 0 0 1 0 50H0z" /></g>
+            <g transform="translate(207)"><path d="M25 0h65v30H46v7h19a31.5 31.5 0 0 1 0 63H0V70h44v-7H25a31.5 31.5 0 0 1 0-63z" /></g>
+            <g transform="translate(304)"><path d="M0 0h42v52h8V0h42v54a46 46 0 0 1-92 0z" /></g>
+            <g transform="translate(403)"><path d="M0 0h62a30 30 0 0 1 12 57l20 43H50V66h-8v34H0z" /></g>
+            <g transform="translate(504)"><path d="M34 0h36l34 100H56V68h-8v32H0z" /></g></svg
+        ></a>
         <nav class="site-nav" aria-label="Main">
           <a href="#private">Privacy</a>
+          <a href="#terms">Terms</a>
           <a href="#how">How it works</a>
           <a href="#status">Status</a>
         </nav>
-        <a class="button" href="https://obsura-finance.morrow-app.workers.dev">Open the app</a>
+        <a class="button button-quiet" href="https://obsura-finance.morrow-app.workers.dev">Open the app</a>
       </header>
-      <main id="main" tabindex="-1">
-        <section class="intro">
-          <h1>Hedge GPU costs without showing your hand</h1>
-          <p class="lede">
-            Obsura is a futures market for the hourly price of an NVIDIA H100. Your direction, size, collateral and result stay encrypted
-            onchain, and only you can decrypt them.
-          </p>
-          <div class="row">
-            <a class="button button-large" href="https://obsura-finance.morrow-app.workers.dev">Open the app</a>
-            <a class="link" href="#how">See how it works</a>
-          </div>
-        </section>
+      <section class="intro" aria-labelledby="intro-title">
+        <h1 id="intro-title">Hedge GPU costs without showing your hand</h1>
+        <p class="lede">
+          A futures market for the hourly price of an NVIDIA H100. Your position stays encrypted onchain, and only you can decrypt it.
+        </p>
+        <div class="order" id="order" role="group" aria-label="Example order">
+          <span><small>Direction</small><b data-value="Long">Long</b></span>
+          <span><small>GPU hours</small><b data-value="1,000">1,000</b></span>
+          <span><small>Collateral</small><b data-value="$600">$600</b></span>
+          <button type="button" id="seal">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="11" width="16" height="10" rx="2.5" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            <span>Encrypt</span>
+          </button>
+        </div>
+        <div class="row">
+          <a class="button button-large" href="https://obsura-finance.morrow-app.workers.dev">Open the app</a>
+          <a class="button button-large button-ghost" href="#how">How it works</a>
+        </div>
+      </section>
+      <div class="hero-word">
+        <svg class="wordmark" viewBox="0 0 608 100" fill="currentColor" aria-hidden="true">
+          <g transform="translate(0)">
+            <path d="M50 0a50 50 0 0 0 0 100z" />
+            <circle cx="60" cy="10" r="6.5" />
+            <circle cx="60" cy="30" r="6.5" />
+            <circle cx="60" cy="50" r="6.5" />
+            <circle cx="60" cy="70" r="6.5" />
+            <circle cx="60" cy="90" r="6.5" />
+            <circle cx="76" cy="20" r="5.2" />
+            <circle cx="76" cy="40" r="5.2" />
+            <circle cx="76" cy="60" r="5.2" />
+            <circle cx="76" cy="80" r="5.2" />
+            <circle cx="90" cy="36" r="3.8" />
+            <circle cx="90" cy="50.5" r="3.8" />
+            <circle cx="90" cy="65" r="3.8" />
+          </g>
+          <g transform="translate(107)"><path d="M0 0h68a25 25 0 0 1 0 50 25 25 0 0 1 0 50H0z" /></g>
+          <g transform="translate(207)"><path d="M25 0h65v30H46v7h19a31.5 31.5 0 0 1 0 63H0V70h44v-7H25a31.5 31.5 0 0 1 0-63z" /></g>
+          <g transform="translate(304)"><path d="M0 0h42v52h8V0h42v54a46 46 0 0 1-92 0z" /></g>
+          <g transform="translate(403)"><path d="M0 0h62a30 30 0 0 1 12 57l20 43H50V66h-8v34H0z" /></g>
+          <g transform="translate(504)"><path d="M34 0h36l34 100H56V68h-8v32H0z" /></g>
+        </svg>
+      </div>
+      <button type="button" class="icon-button" id="motion" aria-label="Pause the background" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="pause" d="M8 5v14M16 5v14" />
+          <path class="play" d="M8 5l11 7-11 7z" />
+        </svg>
+      </button>
+    </div>
+
+    <section class="ticker" aria-label="At a glance">
+      <ul>
+        <li>Encrypted with Zama’s FHEVM</li>
+        <li>Priced by the GPU hour</li>
+        <li>Built for BNB testnet</li>
+        <li>Settles in test cUSDC</li>
+        <li>Losses capped at collateral and fee</li>
+      </ul>
+    </section>
+
+    <main id="main" tabindex="-1">
+      <section id="private" class="part" aria-labelledby="private-title">
+        <div class="part-head">
+          <h2 id="private-title">Same page, two readers</h2>
+          <p class="lede">Drag across the portfolio. One side is what its owner decrypts. The other is all that anyone else can read.</p>
+        </div>
         <figure class="showcase">
-          <img
-            src="./portfolio.webp"
-            width="1920"
-            height="1000"
-            fetchpriority="high"
-            alt="The Obsura portfolio after its owner decrypts it: equity of $1,180.00, unrealised PnL of plus $240.00 and a table of two positions."
-          />
+          <div class="compare" id="compare">
+            <picture>
+              <source media="(max-width: 47.99rem)" srcset="./phone-open.webp" width="780" height="1300" />
+              <img
+                src="./wide-open.webp"
+                width="1920"
+                height="1200"
+                alt="A portfolio its owner has decrypted: equity, profit and two positions are readable."
+              />
+            </picture>
+            <picture class="closed">
+              <source media="(max-width: 47.99rem)" srcset="./phone-closed.webp" width="780" height="1300" />
+              <img
+                src="./wide-closed.webp"
+                width="1920"
+                height="1200"
+                alt="The same portfolio to anyone else: every amount is a screen of dots."
+              />
+            </picture>
+            <input type="range" min="0" max="100" value="50" aria-label="Compare the owner’s view with everyone else’s" />
+            <span class="handle" aria-hidden="true"
+              ><svg viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5" /></svg
+            ></span>
+            <span class="tag view-you">You</span>
+            <span class="tag view-all">Everyone else</span>
+          </div>
           <figcaption class="muted small">The app on a local test network, with simulated prices and test funds.</figcaption>
         </figure>
+      </section>
 
-        <section id="private" class="part" aria-labelledby="private-title">
-          <div class="stack">
-            <h2 id="private-title">What stays private</h2>
-            <p class="lede">
-              A hedge on a public chain tells competitors how much capacity you depend on and where you get liquidated. Obsura encrypts
-              those numbers and still enforces margin.
-            </p>
-          </div>
-          <div class="grid grid-half grid-stretch">
-            <div class="card">
-              <div class="card-head"><h3>Only you can see</h3></div>
-              <ul class="plain-rows">
-                <li>Direction, quantity and value of a position</li>
-                <li>Collateral and trading balance</li>
-                <li>PnL, equity and margin</li>
-                <li>Whether an order was accepted or a position liquidated</li>
-              </ul>
+      <section class="part" aria-labelledby="features-title">
+        <div class="part-head">
+          <h2 id="features-title">The contract does the maths without seeing the numbers</h2>
+        </div>
+        <div class="features">
+          <article class="feature">
+            <div class="art art-chips" aria-hidden="true">
+              <span class="chip">Direction <i class="sealed"></i></span>
+              <span class="chip chip-dark">Size <i class="sealed"></i></span>
+              <span class="chip">Collateral <i class="sealed"></i></span>
+              <svg class="lock" viewBox="0 0 24 24">
+                <rect x="4" y="11" width="16" height="10" rx="2.5" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+              </svg>
             </div>
-            <div class="card">
-              <div class="card-head"><h3>Anyone can see</h3></div>
-              <ul class="plain-rows">
-                <li>Your wallet address and when you traded</li>
-                <li>The series and entry price</li>
-                <li>Amounts you shield or unshield</li>
-                <li>Prices, contract terms and code</li>
-              </ul>
+            <h3>Encrypted in your browser</h3>
+            <p>Direction, size and collateral are ciphertext before the transaction leaves your device.</p>
+          </article>
+          <article class="feature">
+            <div class="art art-list" aria-hidden="true">
+              <span><b>Margin check</b><i class="sealed"></i></span>
+              <span><b>Margin check</b><i class="sealed"></i></span>
+              <span><b>Margin check</b><i class="sealed"></i></span>
             </div>
-          </div>
-        </section>
+            <h3>Margin checks that give nothing away</h3>
+            <p>Anyone can run one. It looks the same onchain whether or not the position is liquidated.</p>
+          </article>
+          <article class="feature">
+            <div class="art" aria-hidden="true">
+              <svg class="payoff" viewBox="0 0 320 200">
+                <path class="axis" d="M20 110H300" />
+                <path class="area" d="M20 110V160H110L170 110z" />
+                <path class="curve" d="M20 160H110L270 26" pathLength="1" />
+                <circle cx="110" cy="160" r="7" />
+                <text x="20" y="186">Most you can lose</text>
+                <text x="300" y="130" text-anchor="end">H100 price</text>
+              </svg>
+            </div>
+            <h3>A worst case you know up front</h3>
+            <p>You can never lose more than your collateral and the opening fee.</p>
+          </article>
+          <article class="feature">
+            <div class="art art-orbit" aria-hidden="true">
+              <i class="ring"></i><i class="ring"></i>
+              <svg class="core" viewBox="0 0 100 100" fill="currentColor">
+                <path d="M50 0a50 50 0 0 0 0 100z" />
+                <circle cx="60" cy="10" r="6.5" />
+                <circle cx="60" cy="30" r="6.5" />
+                <circle cx="60" cy="50" r="6.5" />
+                <circle cx="60" cy="70" r="6.5" />
+                <circle cx="60" cy="90" r="6.5" />
+                <circle cx="76" cy="20" r="5.2" />
+                <circle cx="76" cy="40" r="5.2" />
+                <circle cx="76" cy="60" r="5.2" />
+                <circle cx="76" cy="80" r="5.2" />
+                <circle cx="90" cy="36" r="3.8" />
+                <circle cx="90" cy="50.5" r="3.8" />
+                <circle cx="90" cy="65" r="3.8" />
+              </svg>
+              <span class="chip chip-dark">First price after expiry</span>
+              <span class="chip">Paid in cUSDC</span>
+            </div>
+            <h3>Settled by one public price</h3>
+            <p>The first price after expiry closes the series. No GPU time changes hands.</p>
+          </article>
+        </div>
+      </section>
 
-        <section id="how" class="part" aria-labelledby="how-title">
-          <h2 id="how-title">How it works</h2>
-          <ol class="steps-prose card">
+      <section id="terms" class="part" aria-labelledby="terms-title">
+        <div class="part-head">
+          <h2 id="terms-title">One contract, plain terms</h2>
+          <p class="lede">The same public terms apply to every series in this release.</p>
+        </div>
+        <div class="terms">
+          <article class="term dark" data-theme="dark">
+            <p class="figure">20%</p>
+            <h3>Initial margin</h3>
+            <ul>
+              <li>10% maintenance margin</li>
+              <li>Add collateral while it’s open</li>
+              <li>1% liquidation fee</li>
+            </ul>
+          </article>
+          <article class="term term-main">
+            <p class="figure">1 GPU hour</p>
+            <h3>Contract size</h3>
+            <ul>
+              <li>Tracks the hourly price of an H100</li>
+              <li>30-day series, and 1-hour demo series</li>
+              <li>Up to 5,000 GPU hours a position</li>
+              <li>Settles in cUSDC, a test token</li>
+            </ul>
+            <a class="button button-large button-wide" href="https://obsura-finance.morrow-app.workers.dev/#/trade">Open a position</a>
+          </article>
+          <article class="term dark" data-theme="dark">
+            <p class="figure">0.05%</p>
+            <h3>Opening fee</h3>
+            <ul>
+              <li>Charged on position value</li>
+              <li>Prices limited to $1.00 to $5.00</li>
+              <li>Payouts reserved in advance</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section id="how" class="part how" aria-labelledby="how-title">
+        <div class="led dark" data-theme="dark" aria-hidden="true">
+          <svg class="stackmark" viewBox="0 0 214 320" fill="currentColor" aria-hidden="true">
+            <g transform="translate(0 0)">
+              <path d="M50 0a50 50 0 0 0 0 100z" />
+              <circle cx="60" cy="10" r="6.5" />
+              <circle cx="60" cy="30" r="6.5" />
+              <circle cx="60" cy="50" r="6.5" />
+              <circle cx="60" cy="70" r="6.5" />
+              <circle cx="60" cy="90" r="6.5" />
+              <circle cx="76" cy="20" r="5.2" />
+              <circle cx="76" cy="40" r="5.2" />
+              <circle cx="76" cy="60" r="5.2" />
+              <circle cx="76" cy="80" r="5.2" />
+              <circle cx="90" cy="36" r="3.8" />
+              <circle cx="90" cy="50.5" r="3.8" />
+              <circle cx="90" cy="65" r="3.8" />
+            </g>
+            <g transform="translate(110 0)"><path d="M0 0h68a25 25 0 0 1 0 50 25 25 0 0 1 0 50H0z" /></g>
+            <g transform="translate(0 110)"><path d="M25 0h65v30H46v7h19a31.5 31.5 0 0 1 0 63H0V70h44v-7H25a31.5 31.5 0 0 1 0-63z" /></g>
+            <g transform="translate(110 110)"><path d="M0 0h42v52h8V0h42v54a46 46 0 0 1-92 0z" /></g>
+            <g transform="translate(0 220)"><path d="M0 0h62a30 30 0 0 1 12 57l20 43H50V66h-8v34H0z" /></g>
+            <g transform="translate(110 220)"><path d="M34 0h36l34 100H56V68h-8v32H0z" /></g>
+          </svg>
+        </div>
+        <div class="stack">
+          <h2 id="how-title">From order to settlement</h2>
+          <ol class="steps-prose">
             <li>
-              <p>
-                Your browser encrypts the direction, size and collateral. The contract checks margin and balance without decrypting them.
-              </p>
+              <div>
+                <h3>Encrypt</h3>
+                <p>Your browser encrypts the order. The contract checks margin and balance without decrypting them.</p>
+              </div>
             </li>
             <li>
-              <p>
-                A clearing pool sets aside the most your position could win within the price limits. You can never lose more than your
-                collateral and fee.
-              </p>
+              <div>
+                <h3>Reserve</h3>
+                <p>A clearing pool sets aside the most your position could win within the price limits.</p>
+              </div>
             </li>
-            <li><p>Anyone can run a margin check. It looks the same onchain whether or not the position closes.</p></li>
-            <li><p>After expiry, the first published price settles the position in cUSDC. No GPU time changes hands.</p></li>
+            <li>
+              <div>
+                <h3>Check</h3>
+                <p>Anyone can run a margin check at the latest price. Only you can decrypt the result.</p>
+              </div>
+            </li>
+            <li>
+              <div>
+                <h3>Settle</h3>
+                <p>After expiry, the payout lands in your private trading balance.</p>
+              </div>
+            </li>
           </ol>
-        </section>
+        </div>
+      </section>
 
-        <section id="status" class="part" aria-labelledby="status-title">
+      <section id="status" class="part status" aria-labelledby="status-title">
+        <div class="part-head">
           <h2 id="status-title">Where it stands</h2>
-          <div class="card">
-            <dl class="rows">
-              <div>
-                <dt>Contracts and app</dt>
-                <dd>Built and tested locally</dd>
-              </div>
-              <div>
-                <dt>BNB testnet</dt>
-                <dd>Not deployed yet</dd>
-              </div>
-              <div>
-                <dt>GPU prices</dt>
-                <dd>Simulated</dd>
-              </div>
-              <div>
-                <dt>Funds</dt>
-                <dd>Test tokens with no value</dd>
-              </div>
-              <div>
-                <dt>Security audit</dt>
-                <dd>None</dd>
-              </div>
-            </dl>
+          <p class="lede">
+            Obsura hides amounts, but it does not make you anonymous. Your address, the time you trade and the amounts you shield stay
+            public. Its privacy depends on Zama’s testnet.
+          </p>
+        </div>
+        <dl class="rows card">
+          <div>
+            <dt>Contracts and app</dt>
+            <dd>Built and tested locally</dd>
           </div>
-          <p class="muted">Obsura hides amounts. It does not make you anonymous, and its privacy depends on Zama's testnet.</p>
-        </section>
-      </main>
-      <footer class="site-foot muted small">
-        <span>Obsura Finance</span>
-        <a class="link" href="https://github.com/mustywalletdev/obsura-finance">Source code</a>
-      </footer>
-    </div>
+          <div>
+            <dt>BNB testnet</dt>
+            <dd>Not deployed yet</dd>
+          </div>
+          <div>
+            <dt>GPU prices</dt>
+            <dd>Simulated</dd>
+          </div>
+          <div>
+            <dt>Funds</dt>
+            <dd>Test tokens with no value</dd>
+          </div>
+          <div>
+            <dt>Security audit</dt>
+            <dd>None</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="led banner dark" data-theme="dark" aria-labelledby="open-title">
+        <h2 id="open-title">Take a position nobody can read</h2>
+        <div class="row">
+          <a class="button button-large" href="https://obsura-finance.morrow-app.workers.dev">Open the app</a>
+          <a class="button button-large button-ghost" href="https://github.com/mustywalletdev/obsura-finance">Source code</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-foot">
+      <div class="foot-links">
+        <p class="lede">Private futures for GPU compute. Testnet only.</p>
+        <nav aria-label="App">
+          <h2>App</h2>
+          <a href="https://obsura-finance.morrow-app.workers.dev/#/">Market</a>
+          <a href="https://obsura-finance.morrow-app.workers.dev/#/trade">Trade</a>
+          <a href="https://obsura-finance.morrow-app.workers.dev/#/portfolio">Portfolio</a>
+          <a href="https://obsura-finance.morrow-app.workers.dev/#/funds">Funds</a>
+        </nav>
+        <nav aria-label="Learn">
+          <h2>Learn</h2>
+          <a href="#private">Privacy</a>
+          <a href="#how">How it works</a>
+          <a href="https://obsura-finance.morrow-app.workers.dev/#/protocol">Protocol</a>
+          <a href="https://github.com/mustywalletdev/obsura-finance">Source code</a>
+        </nav>
+      </div>
+      <svg class="wordmark" viewBox="0 0 608 100" fill="currentColor" aria-hidden="true">
+        <g transform="translate(0)">
+          <path d="M50 0a50 50 0 0 0 0 100z" />
+          <circle cx="60" cy="10" r="6.5" />
+          <circle cx="60" cy="30" r="6.5" />
+          <circle cx="60" cy="50" r="6.5" />
+          <circle cx="60" cy="70" r="6.5" />
+          <circle cx="60" cy="90" r="6.5" />
+          <circle cx="76" cy="20" r="5.2" />
+          <circle cx="76" cy="40" r="5.2" />
+          <circle cx="76" cy="60" r="5.2" />
+          <circle cx="76" cy="80" r="5.2" />
+          <circle cx="90" cy="36" r="3.8" />
+          <circle cx="90" cy="50.5" r="3.8" />
+          <circle cx="90" cy="65" r="3.8" />
+        </g>
+        <g transform="translate(107)"><path d="M0 0h68a25 25 0 0 1 0 50 25 25 0 0 1 0 50H0z" /></g>
+        <g transform="translate(207)"><path d="M25 0h65v30H46v7h19a31.5 31.5 0 0 1 0 63H0V70h44v-7H25a31.5 31.5 0 0 1 0-63z" /></g>
+        <g transform="translate(304)"><path d="M0 0h42v52h8V0h42v54a46 46 0 0 1-92 0z" /></g>
+        <g transform="translate(403)"><path d="M0 0h62a30 30 0 0 1 12 57l20 43H50V66h-8v34H0z" /></g>
+        <g transform="translate(504)"><path d="M34 0h36l34 100H56V68h-8v32H0z" /></g>
+      </svg>
+    </footer>
   </body>
 </html>
