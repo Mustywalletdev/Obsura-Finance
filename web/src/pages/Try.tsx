@@ -41,7 +41,20 @@ export default function TryPage() {
         </a>
       </section>
     );
-  if (!p || !market) return <PageSkeleton blocks={[8, 22, 14]} />;
+  if (!p || !market)
+    return (
+      <>
+        <header className="page-head">
+          <div>
+            <h1>Try to read this trade</h1>
+            <p className="lede">
+              Finding a live trade that belongs to another wallet. This page shows everything the chain returns about it.
+            </p>
+          </div>
+        </header>
+        <PageSkeleton blocks={[22, 14]} />
+      </>
+    );
 
   const mine = sameAddress(address, p.trader);
   /** The ciphertext reference exactly as the chain returns it, or the value once its owner decrypts it. */
