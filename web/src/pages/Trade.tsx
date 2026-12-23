@@ -4,21 +4,21 @@ import { useEffect, useRef, useState } from 'react';
 import { Drawer } from 'vaul';
 import { useAccount } from 'wagmi';
 
-import { house, useAction, useBenchmark, useFunds, useMarkets, useNow, useOperator } from '../chain';
+import { house, useAction, useFunds, useMarkets, useNow, useOperator, usePrices } from '../chain';
 import { ActionStatus, FieldError, LoadError, PageSkeleton, Rows, Sealed } from '../components/ui';
 import { useConnectWallet } from '../components/wallet';
 import { formatBps, formatDateTime, formatPrice, formatQuantity, formatUsd, parseQuantity, parseUsd } from '../format';
 import { useIsPhone } from '../media';
 import { useReveal } from '../reveal';
 import { go } from '../route';
-import { seriesName } from '../series';
+import { seriesName, shortName, units } from '../series';
 import { previewOrder } from '../terms';
 
 export default function TradePage({ marketId }: { marketId?: string }) {
   const { address } = useAccount();
   const wallet = useConnectWallet();
   const marketsQuery = useMarkets();
-  const roundsQuery = useBenchmark();
+  const pricesQuery = usePrices();
   const { data: funds } = useFunds(address);
   const { data: operator } = useOperator();
   const { get, reveal, busy: revealing, error: revealError } = useReveal();
@@ -34,10 +34,10 @@ export default function TradePage({ marketId }: { marketId?: string }) {
   }, [reviewing, phone]);
 
   const { data: markets } = marketsQuery;
-  const { data: rounds } = roundsQuery;
   const trading = markets?.filter((m) => now < Number(m.expiry)) ?? [];
   const market = trading.find((m) => m.id.toString() === marketId) ?? trading[0];
-  const last = rounds?.[rounds.length - 1];
+  const resources = [...new Set(trading.map((m) => m.params.resource))];
+  const last = market && pricesQuery.data?.[market.params.resource];
   const quantity = parseQuantity(quantityText);
   const collateral = parseUsd(collateralText);
 
@@ -53,20 +53,20 @@ export default function TradePage({ marketId }: { marketId?: string }) {
     { success: 'Order processed. Decrypt your portfolio to see if it was accepted.', onDone: () => go('portfolio') },
   );
 
-  if (!markets || !last) {
-    if (marketsQuery.isError || roundsQuery.isError)
+  if (!markets || !pricesQuery.data) {
+    if (marketsQuery.isError || pricesQuery.isError)
       return (
         <LoadError
           what="the market"
           retry={() => {
             void marketsQuery.refetch();
-            void roundsQuery.refetch();
+            void pricesQuery.refetch();
           }}
         />
       );
     return <PageSkeleton blocks={[6, 34]} />;
   }
-  if (!market) {
+  if (!market || !last) {
     return (
       <section className="card empty">
         <h1>No series is open</h1>
@@ -79,6 +79,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
   }
 
   const terms = market.params;
+  const unit = units(terms.unit);
   const price = BigInt(last.price);
   const preview = quantity ? previewOrder(terms, side, quantity, price, collateral ?? 0n) : undefined;
   const free = get(funds?.free) as bigint | undefined;
@@ -91,9 +92,11 @@ export default function TradePage({ marketId }: { marketId?: string }) {
       ? 'The price is too old to trade on. Advance it on the Market page first.'
       : undefined;
   const quantityProblem = !quantity
-    ? 'Enter a whole number of GPU hours.'
+    ? unit === 'million tokens'
+      ? 'Enter a whole number, in millions of tokens.'
+      : `Enter a whole number of ${unit}.`
     : quantity > BigInt(terms.maxQuantity)
-      ? `Enter ${formatQuantity(terms.maxQuantity)} GPU hours or fewer.`
+      ? `Enter ${formatQuantity(terms.maxQuantity)} ${unit} or less.`
       : undefined;
   const collateralProblem = !collateral
     ? 'Enter an amount in dollars.'
@@ -121,7 +124,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
       <Rows
         rows={[
           ['Direction', side === 'long' ? 'Long' : 'Short'],
-          ['Quantity', `${formatQuantity(quantity)} GPU hours`],
+          ['Quantity', `${formatQuantity(quantity)} ${unit}`],
           ['Collateral', formatUsd(collateral)],
           ['Estimated liquidation price', preview.liquidationPrice ? formatPrice(preview.liquidationPrice) : 'None'],
           ['Fee, from your balance', formatUsd(preview.fee)],
@@ -130,7 +133,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
       <h3>Public, anyone can see</h3>
       <Rows
         rows={[
-          ['Series', `H100 ${seriesName(market)}`],
+          ['Series', `${shortName(terms.resource)}, ${seriesName(market)}`],
           ['Entry price', formatPrice(last.price)],
           ['Your wallet', 'Address and time of trade'],
         ]}
@@ -173,15 +176,37 @@ export default function TradePage({ marketId }: { marketId?: string }) {
           }}
         >
           <fieldset disabled={reviewing} style={{ display: 'contents' }}>
-            <div>
-              <label htmlFor="series">Series</label>
-              <select id="series" value={market.id.toString()} onChange={(e) => go(`trade/${e.target.value}`)}>
-                {trading.map((m) => (
-                  <option key={m.id.toString()} value={m.id.toString()}>
-                    {seriesName(m)}, ends {formatDateTime(m.expiry)}
-                  </option>
-                ))}
-              </select>
+            <div className="pair">
+              <div>
+                <label htmlFor="resource">Market</label>
+                <select
+                  id="resource"
+                  value={terms.resource}
+                  onChange={(e) => {
+                    // A size in GPU hours means nothing in another unit.
+                    order.reset();
+                    setQuantity('');
+                    setCollateral('');
+                    go(`trade/${trading.find((m) => m.params.resource === e.target.value)!.id}`);
+                  }}
+                >
+                  {resources.map((resource) => (
+                    <option key={resource}>{resource}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="series">Series</label>
+                <select id="series" value={market.id.toString()} onChange={(e) => go(`trade/${e.target.value}`)}>
+                  {trading
+                    .filter((m) => m.params.resource === terms.resource)
+                    .map((m) => (
+                      <option key={m.id.toString()} value={m.id.toString()}>
+                        {seriesName(m)}, ends {formatDateTime(m.expiry)}
+                      </option>
+                    ))}
+                </select>
+              </div>
             </div>
             <div role="group" aria-labelledby="side-label">
               <span className="label" id="side-label">
@@ -211,19 +236,19 @@ export default function TradePage({ marketId }: { marketId?: string }) {
                   enterKeyHint="next"
                   inputMode="numeric"
                   autoComplete="off"
-                  placeholder="1,000"
+                  placeholder={formatQuantity(terms.maxQuantity / 5)}
                   value={quantityText}
                   aria-describedby="quantity-note"
                   aria-invalid={Boolean(quantityText && quantityProblem)}
                   onChange={(e) => edit(setQuantity)(e.target.value)}
                 />
-                <span aria-hidden="true">GPU hours</span>
+                <span aria-hidden="true">{unit}</span>
               </div>
               <Slider.Root
                 className="slider"
                 min={0}
                 max={terms.maxQuantity}
-                step={50}
+                step={terms.maxQuantity / 100}
                 value={[Math.min(Number(quantity ?? 0n), terms.maxQuantity)]}
                 onValueChange={([hours]) => edit(setQuantity)(hours ? String(hours) : '')}
                 disabled={reviewing}
@@ -231,7 +256,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
                 <Slider.Track className="slider-track">
                   <Slider.Range className="slider-range" />
                 </Slider.Track>
-                <Slider.Thumb className="slider-thumb" aria-label="Drag to set GPU hours" />
+                <Slider.Thumb className="slider-thumb" aria-label="Drag to set the size" />
               </Slider.Root>
               {quantityText && quantityProblem ? (
                 <FieldError id="quantity-note">{quantityProblem}</FieldError>
@@ -239,7 +264,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
                 <p className="hint" id="quantity-note">
                   {preview
                     ? `Worth ${formatUsd(preview.notional)} at today’s price.`
-                    : `Whole GPU hours, up to ${formatQuantity(terms.maxQuantity)}.`}
+                    : `Whole ${unit} only, up to ${formatQuantity(terms.maxQuantity)}.`}
                 </p>
               )}
             </div>
@@ -264,7 +289,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
                 <FieldError id="collateral-note">{collateralProblem}</FieldError>
               ) : (
                 <p className="hint" id="collateral-note">
-                  The most you can lose is this amount and the opening fee.
+                  The most you can lose is this amount and the opening fee. You can close before the series expires.
                 </p>
               )}
               <div className="row small">
@@ -315,7 +340,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
             </div>
             <Rows
               rows={[
-                ['Entry price', formatPrice(last.price)],
+                [`Entry price, per ${terms.unit}`, formatPrice(last.price)],
                 ...(preview && !quantityProblem
                   ? ([
                       ['Position value', formatUsd(preview.notional)],

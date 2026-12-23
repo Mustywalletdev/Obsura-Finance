@@ -18,7 +18,7 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { bscTestnet } from 'viem/chains';
 
-import { CAP_PRICE, FLOOR_PRICE, marketTerms, ORACLE_DESCRIPTION, simulatedHistory, USD, ZAMA_BSC_TESTNET } from './config.js';
+import { H100, HOUR, marketTerms, oracleArgs, USD, ZAMA_BSC_TESTNET } from './config.js';
 
 const RPC = process.env.BSC_TESTNET_RPC_URL ?? 'https://bsc-testnet-rpc.publicnode.com';
 const publicClient = createPublicClient({ chain: bscTestnet, transport: http(RPC) });
@@ -73,7 +73,7 @@ const call = (label: string, from: Address, to: Address, abi: Abi | typeof token
 });
 const h = houseArtifact.abi;
 const block = await publicClient.getBlock();
-const terms = { ...marketTerms(oracle)[1] };
+const terms = marketTerms(H100, oracle, HOUR);
 const openOrder = call('openPosition (3 encrypted inputs)', trader.address, house, h, 'openPosition', [
   1n, 2_400_000, order.encryptedValues[0], order.encryptedValues[1], order.encryptedValues[2], order.inputProof,
 ]);
@@ -82,7 +82,7 @@ const blocks: { time: bigint; calls: Call[] }[] = [
   {
     time: block.timestamp + 10n,
     calls: [
-      { label: 'deploy oracle', from: deployer.address, data: encodeDeployData({ abi: oracleArtifact.abi, bytecode: oracleArtifact.bytecode, args: [deployer.address, ORACLE_DESCRIPTION, FLOOR_PRICE, CAP_PRICE, simulatedHistory(block.timestamp)] }) },
+      { label: 'deploy oracle', from: deployer.address, data: encodeDeployData({ abi: oracleArtifact.abi, bytecode: oracleArtifact.bytecode, args: oracleArgs(H100, deployer.address, block.timestamp) }) },
       { label: 'deploy clearinghouse', from: deployer.address, data: encodeDeployData({ abi: h, bytecode: houseArtifact.bytecode, args: [deployer.address, token] }) },
       call('openMarket', deployer.address, house, h, 'openMarket', [terms]),
       call('mint pool USDC', deployer.address, usdc, tokenAbi, 'mint', [deployer.address, pool]),

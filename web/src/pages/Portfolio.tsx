@@ -3,12 +3,13 @@ import { useState, type ReactNode } from 'react';
 import type { Hex } from 'viem';
 import { useAccount } from 'wagmi';
 
-import { house, useFunds, useOperator, usePositions, type Position } from '../chain';
+import { house, useFunds, useMarkets, useOperator, usePositions, type Position } from '../chain';
 import { Pnl, positionHandles, SignedUsd, Status } from '../components/position';
 import { ConnectPrompt, FieldError, LoadError, PageSkeleton, Sealed } from '../components/ui';
 import { formatPrice, formatQuantity, formatUsd } from '../format';
 import { useReveal } from '../reveal';
 import { go } from '../route';
+import { shortName, units } from '../series';
 
 /** Sums one encrypted field over positions, or returns undefined until every value is decrypted. */
 function useTotals(open: Position[]) {
@@ -77,7 +78,7 @@ function FindPosition() {
           <FieldError id="find-note">{problem}</FieldError>
         ) : (
           <p className="hint" id="find-note">
-            Anyone can check the margin of a position or settle it. Only its owner can read its values.
+            Anyone can check the margin of a position, or settle it after expiry. Only its owner can close it early or read its values.
           </p>
         )}
       </form>
@@ -88,9 +89,11 @@ function FindPosition() {
 export default function PortfolioPage() {
   const { address } = useAccount();
   const query = usePositions(address);
+  const { data: markets } = useMarkets();
   const { data: funds } = useFunds(address);
   const { reveal, hide, busy, any, error } = useReveal();
   const positions = query.data;
+  const terms = (p: Position) => markets?.find((m) => m.id === p.marketId)?.params;
   const open = positions?.filter((p) => p.status === 3) ?? [];
   const totals = useTotals(open);
 
@@ -162,7 +165,7 @@ export default function PortfolioPage() {
         <div className="card-head">
           <h2 id="positions-title">Positions</h2>
           <span className="muted small">
-            {open.length} open, {positions.length - open.length} settled
+            {open.length} open, {positions.length - open.length} finished
           </span>
         </div>
         {positions.length === 0 ? (
@@ -187,7 +190,7 @@ export default function PortfolioPage() {
                     <th>Position</th>
                     <th>Status</th>
                     <th>Direction</th>
-                    <th className="num">GPU hours</th>
+                    <th className="num">Quantity</th>
                     <th className="num">Entry price</th>
                     <th className="num">Collateral</th>
                     <th className="num">PnL</th>
@@ -199,7 +202,7 @@ export default function PortfolioPage() {
                     <tr key={p.id.toString()}>
                       <td data-label="Position">
                         <a className="link" href={`#/position/${p.id}`}>
-                          H100 #{p.id.toString()}
+                          {shortName(terms(p)?.resource ?? 'Position')} #{p.id.toString()}
                         </a>
                       </td>
                       <td data-label="Status">
@@ -208,8 +211,8 @@ export default function PortfolioPage() {
                       <td data-label="Direction">
                         <Sealed handle={p.isLong as Hex}>{(v: boolean) => (v ? 'Long' : 'Short')}</Sealed>
                       </td>
-                      <td data-label="GPU hours" className="num">
-                        <Sealed handle={p.quantity as Hex}>{(v: bigint) => formatQuantity(v)}</Sealed>
+                      <td data-label="Quantity" className="num">
+                        <Sealed handle={p.quantity as Hex}>{(v: bigint) => `${formatQuantity(v)} ${units(terms(p)?.unit ?? '')}`}</Sealed>
                       </td>
                       <td data-label="Entry price" className="num">
                         {formatPrice(p.entryPrice)}

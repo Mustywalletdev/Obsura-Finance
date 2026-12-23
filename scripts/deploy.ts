@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { network } from 'hardhat';
 import { formatEther, type Address, type Hex } from 'viem';
 
-import { CAP_PRICE, FLOOR_PRICE, marketTerms, ORACLE_DESCRIPTION, POOL_FUNDING, simulatedHistory, USD, ZAMA_BSC_TESTNET } from './config.js';
+import { DAY, H100, HOUR, marketTerms, oracleArgs, POOL_FUNDING, RESOURCES, USD, ZAMA_BSC_TESTNET } from './config.js';
 
 const { viem } = await network.create();
 const publicClient = await viem.getPublicClient();
@@ -34,14 +34,17 @@ const usdc = await viem.getContractAt('LocalUSDC', usdcAddress);
 const token = await viem.getContractAt('LocalConfidentialUSDC', tokenAddress);
 
 const startBlock = await publicClient.getBlock();
-const oracle = await viem.deployContract('SimulatedBenchmarkOracle', [
-  me, ORACLE_DESCRIPTION, FLOOR_PRICE, CAP_PRICE, simulatedHistory(startBlock.timestamp),
-]);
-console.log(`  SimulatedBenchmarkOracle: ${oracle.address}`);
+const oracles = {} as Record<(typeof RESOURCES)[number]['resource'], Address>;
+for (const r of RESOURCES) {
+  oracles[r.resource] = (await viem.deployContract('SimulatedBenchmarkOracle', [...oracleArgs(r, me, startBlock.timestamp)])).address;
+  console.log(`  SimulatedBenchmarkOracle, ${r.resource}: ${oracles[r.resource]}`);
+}
 const house = await viem.deployContract('ObsuraClearinghouse', [me, tokenAddress]);
 console.log(`  ObsuraClearinghouse: ${house.address}`);
-for (const terms of marketTerms(oracle.address)) {
-  await confirm(`open ${Number(terms.duration) / 3600}h market`, await house.write.openMarket([terms]));
+// The second series lasts an hour, so the full lifecycle can be completed in one sitting.
+const [first, ...others] = RESOURCES.map((r) => marketTerms(r, oracles[r.resource], 90n * DAY));
+for (const terms of [first, marketTerms(H100, oracles[H100.resource], HOUR), ...others]) {
+  await confirm(`open ${terms.resource}, ${terms.duration / HOUR} hours`, await house.write.openMarket([terms]));
 }
 
 // The mock USDC allows one million per mint.
@@ -57,7 +60,7 @@ await confirm('fund clearing pool', await fund([house.address, handle, await hou
 
 const deployment = {
   clearinghouse: house.address,
-  oracle: oracle.address,
+  oracles,
   collateralToken: tokenAddress,
   underlyingToken: usdcAddress,
   deployer: me,

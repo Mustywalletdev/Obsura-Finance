@@ -9,17 +9,17 @@ import { bscTestnet } from 'viem/chains';
 import deployments from '../web/src/deployments.json' with { type: 'json' };
 import { dueTasks } from './tasks.js';
 
-const { clearinghouse, oracle } = deployments['97'];
+const { clearinghouse } = deployments['97'];
 const transport = fallback([http('https://bsc-testnet-rpc.publicnode.com'), http('https://data-seed-prebsc-1-s1.bnbchain.org:8545')]);
 
 export default {
   async scheduled(_event: unknown, env: { KEEPER_PRIVATE_KEY: Hex }) {
     const client = createPublicClient({ chain: bscTestnet, transport });
     const wallet = createWalletClient({ account: privateKeyToAccount(env.KEEPER_PRIVATE_KEY), chain: bscTestnet, transport });
-    const tasks = await dueTasks(client, { clearinghouse: clearinghouse as Address, oracle: oracle as Address });
+    const tasks = await dueTasks(client, clearinghouse as Address);
     // One transaction a run stays inside the free plan's limits. A task that would fail gives way to the next one.
     for (const task of tasks.slice(0, 5)) {
-      const label = `${task.functionName}(${task.args.join(', ')})`;
+      const label = `${task.address} ${task.functionName}(${task.args.join(', ')})`;
       try {
         console.log(label, await wallet.writeContract(task as Parameters<typeof wallet.writeContract>[0]));
         return;

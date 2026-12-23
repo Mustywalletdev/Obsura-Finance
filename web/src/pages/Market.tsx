@@ -5,20 +5,22 @@ import { useAccount } from 'wagmi';
 import {
   house,
   MARKET_STATUS,
-  oracle,
+  oracleOf,
+  RESOURCES,
   useAction,
   useBenchmark,
   useIsReporter,
   useMarkets,
   useNow,
+  usePrices,
   type Market,
   type Round,
 } from '../chain';
 import { Halftone } from '../components/Halftone';
 import { PriceChart } from '../components/PriceChart';
 import { ActionStatus, AmountForm, LoadError, PageSkeleton, Rows } from '../components/ui';
-import { formatBps, formatDateTime, formatDuration, formatPrice, formatQuantity, parseUsd } from '../format';
-import { seriesName } from '../series';
+import { formatBps, formatDateTime, formatDuration, formatPrice, formatQuantity, formatUsd, parseUsd } from '../format';
+import { seriesName, shortName, slug, units } from '../series';
 
 const PRICE_FORMAT = { style: 'currency', currency: 'USD', minimumFractionDigits: 4 } as const;
 
@@ -91,9 +93,10 @@ const Series = memo(function Series({ market, rounds, now }: { market: Market; r
   );
 });
 
-function Simulation({ price }: { price: number }) {
+function Simulation({ market, price }: { market: Market; price: number }) {
+  const oracle = oracleOf(market.params.resource);
   const { address } = useAccount();
-  const { data: reporter } = useIsReporter(address);
+  const { data: reporter } = useIsReporter(market.params.resource, address);
   const [text, setText] = useState('');
   const success = 'New price published.';
   const advance = useAction(({ send }) => send(oracle, 'advanceSimulation'), { success });
@@ -101,9 +104,9 @@ function Simulation({ price }: { price: number }) {
   const target = parseUsd(text);
   const problem =
     target === undefined
-      ? 'Enter a price in dollars, such as 2.45.'
-      : target < 1_000_000n || target > 5_000_000n
-        ? 'Enter a price between $1.00 and $5.00.'
+      ? `Enter a price in dollars, such as ${(price / 1e6).toFixed(2)}.`
+      : target < market.floorPrice || target > market.capPrice
+        ? `Enter a price between ${formatUsd(market.floorPrice)} and ${formatUsd(market.capPrice)}.`
         : Math.abs(Number(target) - price) > price * 0.25
           ? 'One update can move the price by at most 25%.'
           : undefined;
@@ -112,7 +115,8 @@ function Simulation({ price }: { price: number }) {
       <div>
         <h2 id="simulate-title">Move the price</h2>
         <p className="muted">
-          The price is simulated, so it changes only when someone publishes an update. Anyone can advance it by one random step of up to 3%.
+          The {shortName(market.params.resource)} price is simulated, so it changes only when someone publishes an update. Anyone can
+          advance it by one random step of up to 3%.
         </p>
       </div>
       <div>
@@ -137,21 +141,41 @@ function Simulation({ price }: { price: number }) {
   );
 }
 
+/** Links rather than buttons, so each market has an address of its own. */
+function MarketPicker({ current }: { current: string }) {
+  const { data: prices } = usePrices();
+  return (
+    <nav className="markets" aria-label="Choose a market">
+      {RESOURCES.map((resource) => (
+        <a key={resource} href={`#/market/${slug(resource)}`} aria-current={resource === current || undefined}>
+          <span>{shortName(resource)}</span>
+          <small>{prices ? formatUsd(prices[resource]!.price) : '…'}</small>
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export function MarketPage({ focus }: { focus?: string }) {
   const marketsQuery = useMarkets();
-  const roundsQuery = useBenchmark();
+  // `h200` chooses a market, `simulate` scrolls to the price controls, and `simulate-h200` does both.
+  const simulate = focus?.startsWith('simulate');
+  const wanted = simulate ? focus!.slice('simulate-'.length) : focus;
+  const resource = RESOURCES.find((r) => slug(r) === wanted) ?? RESOURCES[0];
+  const roundsQuery = useBenchmark(resource);
   const now = useNow();
   const { data: markets } = marketsQuery;
   const { data: rounds } = roundsQuery;
   const ready = Boolean(markets && rounds);
   const scrolled = useRef<string>(undefined);
   useEffect(() => {
-    if (!ready || !focus || scrolled.current === focus) return;
+    if (!ready || !simulate || scrolled.current === focus) return;
     scrolled.current = focus;
-    document.getElementById(focus)?.scrollIntoView({ block: 'center' });
-  }, [ready, focus]);
+    document.getElementById('simulate')?.scrollIntoView({ block: 'center' });
+  }, [ready, simulate, focus]);
 
-  if (!markets || !rounds) {
+  const own = markets?.filter((m) => m.params.resource === resource);
+  if (!own?.length || (!rounds && roundsQuery.isError)) {
     if (marketsQuery.isError || roundsQuery.isError)
       return (
         <LoadError
@@ -164,13 +188,13 @@ export function MarketPage({ focus }: { focus?: string }) {
       );
     return <PageSkeleton blocks={[27, 12, 24]} />;
   }
-  const last = rounds[rounds.length - 1];
-  const dayAgo = [...rounds].reverse().find((r) => r.at <= last.at - 86_400);
+  const last = rounds?.[rounds.length - 1];
+  const dayAgo = last && [...rounds!].reverse().find((r) => r.at <= last.at - 86_400);
   const change = dayAgo && ((last.price - dayAgo.price) / dayAgo.price) * 100;
-  const terms = markets[0].params;
-  const stale = now - last.at > Number(terms.maxPriceAge);
+  const { params: terms, floorPrice, capPrice } = own[0];
+  const stale = last && now - last.at > Number(terms.maxPriceAge);
   // An expired series stays until it has a settlement price and a successor. Test runs of a few minutes need no successor.
-  const open = markets.filter(
+  const open = own.filter(
     (m) => now < Number(m.expiry) || m.settlementPrice === 0 || (m.successor === 0n && Number(m.params.duration) >= 3_600),
   );
 
@@ -180,9 +204,9 @@ export function MarketPage({ focus }: { focus?: string }) {
         <section className="hero">
           <Halftone />
           <h1>Trade GPU compute in private</h1>
-          <p>Hedge the hourly price of an {terms.resource} without showing rivals how much compute you need.</p>
+          <p>Hedge the price of GPU time, AI tokens or electricity without showing rivals how much you need.</p>
           <div className="row">
-            <a className="button button-large" href="#/trade">
+            <a className="button button-large" href={`#/trade/${own.find((m) => now < Number(m.expiry))?.id ?? ''}`}>
               Open a position
             </a>
             <a className="button button-large button-quiet" href="#/start">
@@ -191,39 +215,48 @@ export function MarketPage({ focus }: { focus?: string }) {
           </div>
         </section>
         <section className="card" aria-labelledby="price-title">
+          <MarketPicker current={resource} />
           <div className="quote-label">
-            <h2 id="price-title">{terms.resource}, per hour</h2>
+            <h2 id="price-title">
+              {terms.resource}, per {terms.unit}
+            </h2>
             <span className="tag">Simulated</span>
           </div>
-          <p className="quote-price">
-            <NumberFlow value={last.price / 1e6} locales="en-US" format={PRICE_FORMAT} />
-          </p>
-          <p className="muted">
-            {change !== undefined && (
-              <>
-                <span className={change >= 0 ? 'gain' : 'loss'}>
-                  {change >= 0 ? 'Up' : 'Down'} {Math.abs(change).toFixed(2)}%
-                </span>{' '}
-                in 24 hours.{' '}
-              </>
-            )}
-            Updated {formatDuration(Math.max(0, now - last.at))} ago.
-          </p>
-          {stale && (
-            <p className="loss">
-              This price is too old to trade on. <a href="#/market/simulate">Advance it</a> first.
-            </p>
+          {last ? (
+            <>
+              <p className="quote-price">
+                <NumberFlow value={last.price / 1e6} locales="en-US" format={PRICE_FORMAT} />
+              </p>
+              <p className="muted">
+                {change !== undefined && (
+                  <>
+                    <span className={change >= 0 ? 'gain' : 'loss'}>
+                      {change >= 0 ? 'Up' : 'Down'} {Math.abs(change).toFixed(2)}%
+                    </span>{' '}
+                    in 24 hours.{' '}
+                  </>
+                )}
+                Updated {formatDuration(Math.max(0, now - last.at))} ago.
+              </p>
+              {stale && (
+                <p className="loss">
+                  This price is too old to trade on. <a href={`#/market/simulate-${slug(resource)}`}>Advance it</a> first.
+                </p>
+              )}
+              <PriceChart rounds={rounds!} now={Math.floor(now / 60) * 60} />
+            </>
+          ) : (
+            <span className="skeleton" style={{ height: '27rem' }} />
           )}
-          <PriceChart rounds={rounds} now={Math.floor(now / 60) * 60} />
         </section>
       </div>
       <section aria-labelledby="series-title">
         <div className="page-head">
-          <h2 id="series-title">Series</h2>
+          <h2 id="series-title">{shortName(resource)} series</h2>
         </div>
         <ul className="grid grid-third grid-stretch">
           {open.map((m) => (
-            <Series key={m.id.toString()} market={m} rounds={rounds} now={now} />
+            <Series key={m.id.toString()} market={m} rounds={rounds ?? []} now={now} />
           ))}
         </ul>
       </section>
@@ -234,20 +267,20 @@ export function MarketPage({ focus }: { focus?: string }) {
           </div>
           <Rows
             rows={[
-              ['Tracks', `${terms.resource} rental price`],
+              ['Tracks', `${terms.resource}, in dollars per ${terms.unit}`],
               ['Contract size', `1 ${terms.unit}`],
-              ['Settles in', 'cUSDC. No GPU time is delivered'],
+              ['Settles in', 'cUSDC. Nothing physical is delivered'],
               ['Settlement price', 'First price published at or after expiry'],
-              ['Price limits', `${formatPrice(markets[0].floorPrice)} to ${formatPrice(markets[0].capPrice)}`],
+              ['Price limits', `${formatUsd(floorPrice)} to ${formatUsd(capPrice)}`],
               ['Initial margin', formatBps(terms.initialMarginBps)],
               ['Maintenance margin', formatBps(terms.maintenanceMarginBps)],
               ['Opening fee', formatBps(terms.feeBps)],
               ['Liquidation fee', formatBps(terms.liquidationFeeBps)],
-              ['Largest position', `${formatQuantity(terms.maxQuantity)} GPU hours`],
+              ['Largest position', `${formatQuantity(terms.maxQuantity)} ${units(terms.unit)}`],
             ]}
           />
         </section>
-        <Simulation price={last.price} />
+        {last && <Simulation key={resource} market={own[0]} price={last.price} />}
       </div>
     </>
   );

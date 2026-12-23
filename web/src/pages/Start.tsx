@@ -44,7 +44,7 @@ export default function StartPage() {
     ],
     [
       'Open a private position',
-      <p>Choose long or short, a size and your collateral. Your browser encrypts all three before anything is sent.</p>,
+      <p>Choose a market, long or short, a size and your collateral. Your browser encrypts all three before anything is sent.</p>,
       <a className={action(2)} href="#/trade">
         Open a position
       </a>,
@@ -79,8 +79,8 @@ export default function StartPage() {
           Decrypt your position in <a href="#/portfolio">Portfolio</a>, then <a href="#/try">try to read someone else’s</a>.
         </p>
         <p>
-          To see a position settle today, use the 1-hour demo series. If the last one has expired, open the next one on the{' '}
-          <a href="#/">Market page</a>.
+          You can close your position whenever you like. To see one settle instead, use the 1-hour H100 demo series. If the last one has
+          expired, open the next one on the <a href="#/">Market page</a>.
         </p>
       </section>
     </>

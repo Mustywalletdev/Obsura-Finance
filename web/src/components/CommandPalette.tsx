@@ -25,9 +25,10 @@ import { Dialog } from 'radix-ui';
 import { useRef, useState } from 'react';
 import { useAccount, useDisconnect } from 'wagmi';
 
-import { useOperator, usePositions } from '../chain';
+import { RESOURCES, useMarkets, useOperator, usePositions } from '../chain';
 import { useReveal } from '../reveal';
 import { go } from '../route';
+import { shortName, slug } from '../series';
 import { toggleTheme } from '../theme';
 import { copyAddress, useConnectWallet } from './wallet';
 
@@ -38,6 +39,7 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
   const { disconnect } = useDisconnect();
   const { run: connect } = useConnectWallet();
   const { data: positions } = usePositions(address);
+  const { data: markets } = useMarkets();
   const { data: operator } = useOperator();
   const { any, hide } = useReveal();
   const [query, setQuery] = useState('');
@@ -77,7 +79,17 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
           : [['Connect wallet', Wallet, connect] as Entry]),
       ],
     ],
-    ['Your positions', (positions ?? []).map((p): Entry => [`H100 #${p.id}`, Hash, () => go(`position/${p.id}`), ['position']])],
+    // A typed position number must not land on "H200".
+    ['Markets', (lookup ? [] : RESOURCES).map((r): Entry => [r, ChartLine, () => go(`market/${slug(r)}`), ['price', 'market']])],
+    [
+      'Your positions',
+      (positions ?? []).map((p): Entry => [
+        `${shortName(markets?.find((m) => m.id === p.marketId)?.params.resource ?? 'Position')} #${p.id}`,
+        Hash,
+        () => go(`position/${p.id}`),
+        ['position'],
+      ]),
+    ],
   ];
   // A chosen entry runs once the dialog has let go of focus, so it can move focus itself.
   // Dismissing the palette returns focus to where it was.

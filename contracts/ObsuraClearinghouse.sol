@@ -34,7 +34,8 @@ contract ObsuraClearinghouse is ZamaBscConfig, IERC7984Receiver, Ownable2Step, R
         Collateralised,
         Active,
         Matured,
-        Settled
+        Settled,
+        Closed
     }
 
     enum MarketStatus {
@@ -374,28 +375,24 @@ contract ObsuraClearinghouse is ZamaBscConfig, IERC7984Receiver, Ownable2Step, R
         _activity[positionId].push(uint64(block.number));
         uint32 price = _market(position.marketId).settlementPrice;
         require(price != 0, SettlementPriceNotFixed(position.marketId));
-        address trader = position.trader;
 
         _setStatus(positionId, position, PositionStatus.Matured);
         _setStatus(positionId, position, PositionStatus.Settled);
-        unsettledPositions--;
+        _payOut(positionId, position, price);
+    }
 
-        (euint64 pnl, ebool isProfit, euint64 equity) = _valuation(position, price);
-        position.pnl = _share(FHE.select(position.liquidated, position.pnl, pnl), trader);
-        position.pnlIsProfit = _share(FHE.select(position.liquidated, position.pnlIsProfit, isProfit), trader);
-        position.payout = _share(FHE.add(position.payout, equity), trader);
+    /// @notice Closes the caller's position before expiry, at the current benchmark, into their free balance.
+    /// @dev That a position closed, when and at what price are public. Its size and result stay encrypted, and
+    /// closing a liquidated or rejected position looks the same.
+    /// @param expectedPrice Benchmark the trader saw. Reverts if it has changed.
+    function closePosition(uint256 positionId, uint32 expectedPrice) external nonReentrant {
+        Position storage position = _ownActivePosition(positionId);
+        _activity[positionId].push(uint64(block.number));
+        uint32 price = _tradingPrice(position.marketId, _market(position.marketId));
+        require(price == expectedPrice, PriceMoved(expectedPrice, price));
 
-        euint64 toPool = FHE.sub(FHE.add(_reserves[positionId], position.collateral), equity);
-        _setFreePool(FHE.add(_freePool, toPool));
-        _setBalance(trader, FHE.add(_balances[trader], equity));
-
-        euint64 zero = _share(FHE.asEuint64(0), trader);
-        _reserves[positionId] = zero;
-        position.collateral = zero;
-        position.equity = zero;
-        position.maintenanceMargin = zero;
-        position.lastRiskPrice = price;
-        position.lastRiskAt = uint64(block.timestamp);
+        _setStatus(positionId, position, PositionStatus.Closed);
+        _payOut(positionId, position, price);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -530,6 +527,29 @@ contract ObsuraClearinghouse is ZamaBscConfig, IERC7984Receiver, Ownable2Step, R
         position.lastRiskPrice = price;
         position.lastRiskAt = uint64(block.timestamp);
         emit CollateralAdded(positionId, position.collateral);
+    }
+
+    /// @dev Ends a position at `price`: equity to the trader, the rest of its collateral and reserve to the pool.
+    function _payOut(uint256 positionId, Position storage position, uint32 price) private {
+        address trader = position.trader;
+        unsettledPositions--;
+
+        (euint64 pnl, ebool isProfit, euint64 equity) = _valuation(position, price);
+        position.pnl = _share(FHE.select(position.liquidated, position.pnl, pnl), trader);
+        position.pnlIsProfit = _share(FHE.select(position.liquidated, position.pnlIsProfit, isProfit), trader);
+        position.payout = _share(FHE.add(position.payout, equity), trader);
+
+        euint64 toPool = FHE.sub(FHE.add(_reserves[positionId], position.collateral), equity);
+        _setFreePool(FHE.add(_freePool, toPool));
+        _setBalance(trader, FHE.add(_balances[trader], equity));
+
+        euint64 zero = _share(FHE.asEuint64(0), trader);
+        _reserves[positionId] = zero;
+        position.collateral = zero;
+        position.equity = zero;
+        position.maintenanceMargin = zero;
+        position.lastRiskPrice = price;
+        position.lastRiskAt = uint64(block.timestamp);
     }
 
     /// @return pnl Absolute gross PnL, `quantity * |price - entry|`.

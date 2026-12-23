@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { Address, Private, Public, Rows } from '../components/ui';
 import { chain, deployment, isLocal, zamaContracts } from '../config';
+import { shortName } from '../series';
 
 const PRIVATE = [
   'Direction, quantity and value of a position',
@@ -13,8 +14,8 @@ const PRIVATE = [
 ];
 const PUBLIC = [
   'Your wallet address',
-  'When you traded, and which series',
-  'The entry price of a position',
+  'When you opened or closed a trade, and which series',
+  'The prices a position opened and closed at',
   'Amounts you shield or unshield',
   'Prices, contract terms and code',
 ];
@@ -81,8 +82,8 @@ export default function ProtocolPage() {
             </li>
             <li>
               <p>
-                After expiry, the first published price becomes the settlement price. Anyone can then settle the position into its owner’s
-                trading balance.
+                You can close early at the current price. Otherwise, the first price published after expiry becomes the settlement price,
+                and anyone can settle the position into its owner’s trading balance.
               </p>
             </li>
           </ol>
@@ -107,7 +108,7 @@ export default function ProtocolPage() {
           rows={[
             [
               'Real prices',
-              'A licensed GPU rental index, such as Ornn’s or Silicon Data’s, published by several signers. No agreement yet',
+              'Licensed indices for each market, such as Ornn’s or Silicon Data’s for GPUs, published by several signers. No agreement yet',
             ],
             ['Security', 'An outside audit of the contracts, with fixes checked by the auditor'],
             ['Pool money', 'Outside funding for the clearing pool, and limits sized to it'],
@@ -140,7 +141,10 @@ export default function ProtocolPage() {
                           </a>,
                         ],
                       ]),
-                  ['Simulated H100 price', <Address value={deployment.oracle} />],
+                  ...Object.entries(deployment.oracles).map(([resource, value]) => [
+                    `Simulated price, ${shortName(resource)}`,
+                    <Address value={value} />,
+                  ]),
                   ['cUSDC (test token)', <Address value={deployment.collateralToken} />],
                   ['USDC (test token)', <Address value={deployment.underlyingToken} />],
                 ] as [string, ReactNode][])

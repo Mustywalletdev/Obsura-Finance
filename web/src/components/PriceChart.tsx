@@ -165,7 +165,7 @@ export const PriceChart = memo(function PriceChart({ rounds, now }: { rounds: Ro
           </table>
         </div>
       )}
-      <figcaption className="muted small">Simulated testnet data. These are not real H100 rental prices.</figcaption>
+      <figcaption className="muted small">Simulated testnet data. These are not real market prices.</figcaption>
     </figure>
   );
 });

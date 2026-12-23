@@ -119,4 +119,46 @@ void describe('Financial correctness', { concurrency: false }, () => {
       assert.equal(await env.tokenBalanceOf(env.owner), tradingFee(q, ENTRY));
     }
   });
+
+  void it('closes early at the current price, paying a long and a short exactly their equity', async () => {
+    const env = await deploy();
+    await env.deposit(env.alice, 1_000n * USD);
+    const [long, short] = [await env.open(env.alice, true, 1_000n, 600n * USD), await env.open(env.alice, false, 500n, 300n * USD)];
+    const price = usd(2.65);
+    await env.setPrice(price);
+    const start = await env.balanceOf(env.alice);
+    for (const [{ id }, collateral, pnl] of [[long, 600n * USD, 250n * USD], [short, 300n * USD, -125n * USD]] as const) {
+      await env.house.write.closePosition([id, Number(price)], { account: env.alice.account });
+      const p = await env.reveal(id, env.alice);
+      assert.deepEqual([p.pnl, p.payout, p.collateral, p.equity], [pnl, collateral + pnl, 0n, 0n]);
+      assert.equal((await env.house.read.getPosition([id])).status, 6);
+    }
+    assert.equal(await env.balanceOf(env.alice), start + 850n * USD + 175n * USD);
+
+    // Nothing is left behind in the contract: trader and pool together hold every micro-dollar.
+    await env.withdraw(env.alice, start + 1_025n * USD);
+    await env.house.write.withdrawPool();
+    assert.equal((await env.tokenBalanceOf(env.alice)) + (await env.tokenBalanceOf(env.owner)), 1_000n * USD + POOL);
+    assert.equal(await env.house.read.unsettledPositions(), 0n);
+  });
+
+  void it('prices markets with different units and limits independently', async () => {
+    const env = await deploy();
+    const now = BigInt(await env.networkHelpers.time.latest());
+    const power = await env.viem.deployContract('SimulatedBenchmarkOracle', [
+      env.owner.account.address, 'Simulated electricity', Number(usd(15)), Number(usd(120)), [{ price: Number(usd(45)), updatedAt: now }],
+    ]);
+    await env.house.write.openMarket([{ ...env.terms, resource: 'US electricity', unit: 'MWh', oracle: power.address, maxQuantity: 250 }]);
+    await env.deposit(env.alice, 5_000n * USD);
+    const order = await env.encryptOrder(env.alice, true, 100n, 1_000n * USD);
+    await env.house.write.openPosition([2n, Number(usd(45)), order.handles[0], order.handles[1], order.handles[2], order.inputProof], {
+      account: env.alice.account,
+    });
+    const id = await env.house.read.positionCount();
+    assert.equal((await env.reveal(id, env.alice)).accepted, true);
+    await env.setPrice(usd(2)); // the first market's price has no effect on this one
+    await power.write.reportPrice([Number(usd(50))]);
+    await env.house.write.closePosition([id, Number(usd(50))], { account: env.alice.account });
+    assert.equal((await env.reveal(id, env.alice)).pnl, 500n * USD);
+  });
 });

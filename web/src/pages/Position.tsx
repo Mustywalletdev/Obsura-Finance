@@ -1,16 +1,31 @@
 import { ArrowLeft, EyeOff, Info, LockOpen } from 'lucide-react';
+import { Dialog } from 'radix-ui';
 import { useState } from 'react';
 import type { Hex } from 'viem';
 import { useAccount } from 'wagmi';
 
-import { house, POSITION_STATUS, sameAddress, useAction, useActivity, useMarkets, useNow, useOperator, usePosition } from '../chain';
+import {
+  house,
+  POSITION_STATUS,
+  sameAddress,
+  useAction,
+  useActivity,
+  useMarkets,
+  useNow,
+  useOperator,
+  usePosition,
+  usePrices,
+  type Market,
+} from '../chain';
 import { Pnl, positionHandles, Status } from '../components/position';
 import { ActionStatus, Address, AmountForm, FieldError, LoadError, PageSkeleton, Rows, Sealed } from '../components/ui';
 import { formatDateTime, formatPrice, formatQuantity, formatUsd, parseUsd } from '../format';
 import { useReveal } from '../reveal';
+import { shortName, units } from '../series';
 import { liquidationPrice } from '../terms';
 
-const STAGES = POSITION_STATUS.slice(1);
+const STAGES = POSITION_STATUS.slice(1, 6);
+const CLOSED_STAGES = [...POSITION_STATUS.slice(1, 4), 'Closed'];
 const usd = (v: bigint) => formatUsd(v);
 const amountProblem = (text: string) => (parseUsd(text) ? undefined : 'Enter an amount above zero, such as 100.00.');
 
@@ -35,6 +50,61 @@ function MarginMeter({ equity, maintenance }: { equity: bigint; maintenance: big
       <p className="small">
         Equity is <strong>{ratio.toFixed(1)} times</strong> the maintenance margin. The position closes below 1.
       </p>
+    </div>
+  );
+}
+
+function ClosePosition({ id, market, now }: { id: bigint; market: Market; now: number }) {
+  const [open, setOpen] = useState(false);
+  const { data: prices, refetch } = usePrices();
+  const last = prices?.[market.params.resource];
+  const close = useAction(({ send }) => send(house, 'closePosition', [id, last!.price]), {
+    success: 'Position closed. Its equity is in your trading balance.',
+  });
+  const stale = last && now - last.at > Number(market.params.maxPriceAge);
+  return (
+    <div>
+      <Dialog.Root
+        open={open}
+        onOpenChange={(next) => {
+          if (next) void refetch(); // the contract refuses any price but the latest
+          setOpen(next);
+        }}
+      >
+        <Dialog.Trigger className="button button-quiet" disabled={!last || stale || close.busy}>
+          Close position
+        </Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Overlay className="overlay" />
+          <Dialog.Content className="dialog">
+            <Dialog.Title asChild>
+              <h2>Close at {last && formatPrice(last.price)}?</h2>
+            </Dialog.Title>
+            <Dialog.Description className="muted">
+              The whole position closes at the current price, and what is left moves to your trading balance. This can’t be undone. Anyone
+              can see that you closed and at what price, but not the size or your result.
+            </Dialog.Description>
+            <div className="row">
+              <button
+                className="button"
+                onClick={() => {
+                  setOpen(false);
+                  close.run();
+                }}
+              >
+                Close position
+              </button>
+              <Dialog.Close className="button button-quiet">Keep it open</Dialog.Close>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      <p className="hint">
+        {stale
+          ? 'The price is too old to close at. Advance it on the Market page first.'
+          : `Ends it now${last ? ` at ${formatPrice(last.price)}` : ''}, without waiting for expiry. There is no closing fee.`}
+      </p>
+      <ActionStatus action={close} />
     </div>
   );
 }
@@ -92,7 +162,8 @@ export default function PositionPage({ id }: { id: bigint }) {
   }
 
   const mine = sameAddress(address, p.trader);
-  const settled = p.status === 5;
+  const closedEarly = p.status === 6;
+  const settled = p.status === 5 || closedEarly;
   const stage = p.status === 3 && now >= Number(market.expiry) ? 4 : p.status;
   const [quantity, collateral, isLong, equity, maintenance] = [p.quantity, p.collateral, p.isLong, p.equity, p.maintenanceMargin].map((h) =>
     get(h as Hex),
@@ -108,7 +179,9 @@ export default function PositionPage({ id }: { id: bigint }) {
       <header className="page-head">
         <div>
           <Back />
-          <h1>H100 position #{id.toString()}</h1>
+          <h1>
+            {shortName(market.params.resource)} position #{id.toString()}
+          </h1>
           <p className="lede">
             <Status position={p} />. Opened {formatDateTime(p.openedAt)} by {mine ? 'you' : <Address value={p.trader} />}.
           </p>
@@ -153,7 +226,7 @@ export default function PositionPage({ id }: { id: bigint }) {
       )}
 
       <ol className="lifecycle" aria-label="Position stages">
-        {STAGES.map((name, i) => (
+        {(closedEarly ? CLOSED_STAGES : STAGES).map((name, i) => (
           <li
             key={name}
             className={i + 1 < stage || settled ? 'past' : i + 1 === stage ? 'current' : ''}
@@ -200,6 +273,7 @@ export default function PositionPage({ id }: { id: bigint }) {
                 <ActionStatus action={check} />
               </div>
             )}
+            {stage === 3 && mine && !closed && <ClosePosition id={id} market={market} now={now} />}
             {stage === 4 && (
               <div>
                 <button className="button" onClick={settle.run} disabled={settle.busy || !market.settlementPrice || !address}>
@@ -230,11 +304,16 @@ export default function PositionPage({ id }: { id: bigint }) {
           <Rows
             rows={[
               ['Direction', <Sealed handle={p.isLong as Hex}>{(v: boolean) => (v ? 'Long' : 'Short')}</Sealed>],
-              ['Quantity', <Sealed handle={p.quantity as Hex}>{(v: bigint) => `${formatQuantity(v)} GPU hours`}</Sealed>],
+              [
+                'Quantity',
+                <Sealed handle={p.quantity as Hex}>{(v: bigint) => `${formatQuantity(v)} ${units(market.params.unit)}`}</Sealed>,
+              ],
               ['Value at entry', <Sealed handle={p.notional as Hex}>{usd}</Sealed>],
               ['Entry price', formatPrice(p.entryPrice)],
-              ['Expires', formatDateTime(market.expiry)],
-              ['Settlement price', market.settlementPrice ? formatPrice(market.settlementPrice) : 'Not fixed yet'],
+              closedEarly ? ['Closed', formatDateTime(p.lastRiskAt)] : ['Expires', formatDateTime(market.expiry)],
+              closedEarly
+                ? ['Closing price', formatPrice(p.lastRiskPrice)]
+                : ['Settlement price', market.settlementPrice ? formatPrice(market.settlementPrice) : 'Not fixed yet'],
               ['Opening fee', <Sealed handle={p.fee as Hex}>{usd}</Sealed>],
               ['Paid out', <Sealed handle={p.payout as Hex}>{usd}</Sealed>],
             ]}

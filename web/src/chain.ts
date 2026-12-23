@@ -12,12 +12,14 @@ import { notify } from './notify';
 export const client = getPublicClient(wagmiConfig, { chainId: chain.id })!;
 const d = deployment!;
 export const house = { address: d?.clearinghouse, abi: clearinghouseAbi } as const;
-export const oracle = { address: d?.oracle, abi: oracleAbi } as const;
+/** Everything that can be traded, in display order. */
+export const RESOURCES = Object.keys(d?.oracles ?? {});
+export const oracleOf = (resource: string) => ({ address: d.oracles[resource], abi: oracleAbi }) as const;
 export const token = { address: d?.collateralToken, abi: tokenAbi } as const;
 export const usdc = { address: d?.underlyingToken, abi: usdcAbi } as const;
 const enabled = Boolean(deployment);
 
-export const POSITION_STATUS = ['None', 'Created', 'Collateralised', 'Active', 'Matured', 'Settled'] as const;
+export const POSITION_STATUS = ['None', 'Created', 'Collateralised', 'Active', 'Matured', 'Settled', 'Closed'] as const;
 export const MARKET_STATUS = ['Trading', 'Awaiting settlement price', 'Settling'] as const;
 
 // -- Reads ------------------------------------------------------------------------------------
@@ -43,11 +45,29 @@ export function useMarkets() {
 }
 export type Market = NonNullable<ReturnType<typeof useMarkets>['data']>[number];
 
-export function useBenchmark() {
+/** The latest price of every resource. */
+export function usePrices() {
   return useQuery({
-    queryKey: ['benchmark'],
+    queryKey: ['prices'],
     enabled,
     queryFn: async () => {
+      const latest = await Promise.all(
+        RESOURCES.map((resource) => client.readContract({ ...oracleOf(resource), functionName: 'recentRounds', args: [1n] })),
+      );
+      return Object.fromEntries(
+        RESOURCES.map((resource, i) => [resource, { price: latest[i][0].price, at: Number(latest[i][0].updatedAt) }]),
+      ) as Partial<Record<string, { price: number; at: number }>>;
+    },
+  });
+}
+
+/** Price history of one resource. */
+export function useBenchmark(resource: string) {
+  return useQuery({
+    queryKey: ['benchmark', resource],
+    enabled,
+    queryFn: async () => {
+      const oracle = oracleOf(resource);
       const [rounds, latestId] = await Promise.all([
         client.readContract({ ...oracle, functionName: 'recentRounds', args: [240n] }),
         client.readContract({ ...oracle, functionName: 'latestRoundId' }),
@@ -153,11 +173,11 @@ export function useFunds(account: Address | undefined) {
   });
 }
 
-export const useIsReporter = (account: Address | undefined) =>
+export const useIsReporter = (resource: string, account: Address | undefined) =>
   useQuery({
-    queryKey: ['reporter', account],
+    queryKey: ['reporter', resource, account],
     enabled: enabled && Boolean(account),
-    queryFn: () => client.readContract({ ...oracle, functionName: 'isReporter', args: [account!] }),
+    queryFn: () => client.readContract({ ...oracleOf(resource), functionName: 'isReporter', args: [account!] }),
   });
 
 /** State only the operator can change, plus the facts that decide whether they can. */
@@ -168,7 +188,7 @@ export const useOperator = () =>
     queryFn: async () => {
       const [owner, oracleOwner, paused, unsettled, positions] = await Promise.all([
         client.readContract({ ...house, functionName: 'owner' }),
-        client.readContract({ ...oracle, functionName: 'owner' }),
+        client.readContract({ ...oracleOf(RESOURCES[0]), functionName: 'owner' }),
         client.readContract({ ...house, functionName: 'openingPaused' }),
         client.readContract({ ...house, functionName: 'unsettledPositions' }),
         client.readContract({ ...house, functionName: 'positionCount' }),
@@ -207,9 +227,9 @@ const MESSAGES: Record<string, string> = {
   OpeningIsPaused: 'The operator has paused new positions. You can still manage and settle existing ones.',
   UpdateTooSoon: 'The price was updated less than 30 seconds ago. Wait a moment, then try again.',
   DeviationTooLarge: 'One update can move the price by at most 25%. Enter a closer price.',
-  InvalidPrice: 'That price is outside the contract’s limits. Enter one between $1.00 and $5.00.',
+  InvalidPrice: 'That price is outside this market’s limits. They are listed under Contract terms on the Market page.',
   SettlementPriceAlreadyFixed: 'The settlement price is already fixed.',
-  PositionNotActive: 'This position is already settled.',
+  PositionNotActive: 'This position is already closed or settled.',
   NotSettlementRound: 'No price has been published since expiry. Advance the price first.',
   MarketAlreadyRolled: 'The next series is already open.',
   PositionsOutstanding: 'Some positions are still open. Settle them all before you withdraw the pool.',

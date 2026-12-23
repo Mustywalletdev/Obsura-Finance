@@ -7,7 +7,8 @@ import deployments from './deployments.json';
 
 export type Deployment = {
   clearinghouse: Address;
-  oracle: Address;
+  /** Price contract of each resource, in the order the app lists them. */
+  oracles: Record<string, Address>;
   collateralToken: Address;
   underlyingToken: Address;
   deployer: Address;

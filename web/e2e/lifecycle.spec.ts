@@ -27,8 +27,8 @@ async function fill(page: Page, label: string, button: string, value: string) {
   await form.getByLabel(label, { exact: true }).fill(value);
   await form.getByRole('button', { name: button, exact: true }).click();
 }
-async function order(side: 'Long' | 'Short', quantity: string, collateral: string) {
-  await visit(trader, 'trade/2');
+async function order(side: 'Long' | 'Short', quantity: string, collateral: string, route = 'trade/2') {
+  await visit(trader, route);
   await trader.getByRole('button', { name: new RegExp(`^${side}`) }).click();
   await trader.getByLabel('Quantity').fill(quantity);
   await trader.getByLabel('Collateral').fill(collateral);
@@ -119,6 +119,43 @@ test('the public page shows who may decrypt a trade, with and without a wallet',
   await expect(trader.getByText('-$240.00')).toBeVisible();
   await visit(trader, 'start');
   await expect(trader.getByRole('listitem').filter({ hasText: '(done)' })).toHaveCount(3);
+});
+
+test('choose another market, then close a position early', async () => {
+  await visit(trader, '');
+  await trader.getByRole('link', { name: /^US electricity/ }).click();
+  await expect(trader.getByRole('heading', { name: 'US electricity, per MWh' })).toBeVisible();
+  await expect(trader.getByText('$15.00 to $120.00')).toBeVisible();
+  await visit(trader, 'trade');
+  await trader.getByLabel('Quantity').fill('1000');
+  await trader.getByLabel('Market', { exact: true }).selectOption('US electricity');
+  await expect(trader.getByLabel('Quantity')).toHaveValue('');
+  await trader.getByLabel('Quantity').fill('251');
+  await expect(trader.getByRole('alert')).toContainText('Enter 250 MWh or less.');
+  await order('Long', '100', '1000', 'trade/7');
+  await expect(trader.getByRole('link', { name: 'US electricity #3' })).toBeVisible();
+
+  await visit(operator, 'market/simulate-us-electricity');
+  await fill(operator, 'Set a price', 'Publish', '49.5');
+  await toast(operator, 'New price published.');
+  await visit(operator, 'position/3');
+  await expect(operator.getByRole('button', { name: 'Close position' })).toHaveCount(0);
+
+  await visit(trader, 'position/3');
+  await trader.getByRole('button', { name: 'Close position' }).click();
+  const dialog = trader.getByRole('dialog', { name: 'Close at $49.5000?' });
+  await expect(dialog).toBeVisible();
+  if (process.env.SHOTS) await trader.screenshot({ path: `${process.env.SHOTS}/close.png` });
+  await dialog.getByRole('button', { name: 'Keep it open' }).click();
+  await expect(dialog).toBeHidden();
+  await trader.getByRole('button', { name: 'Close position' }).click();
+  await dialog.getByRole('button', { name: 'Close position' }).click();
+  await toast(trader, 'Position closed.');
+  await expect(trader.getByText('Closing price$49.5000')).toBeVisible();
+  await expect(trader.locator('.lifecycle')).toHaveText('CreatedCollateralisedActiveClosed');
+  await trader.getByRole('button', { name: 'Decrypt position' }).click();
+  await expect(trader.getByText('+$450.00')).toBeVisible();
+  await expect(trader.getByText('$1,450.00')).toBeVisible();
 });
 
 test('operator pauses trading and cannot take the pool early', async () => {

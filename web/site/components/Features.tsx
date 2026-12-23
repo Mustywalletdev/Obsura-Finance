@@ -119,7 +119,7 @@ export const Features = () => (
     <Feature title="A worst case you know up front" text="You can never lose more than your collateral and the opening fee.">
       <Payoff />
     </Feature>
-    <Feature title="Settled by one public price" text="The first price after expiry closes the series. No GPU time changes hands.">
+    <Feature title="Settled by one public price" text="The first price after expiry settles the series. Nothing physical changes hands.">
       <Settlement />
     </Feature>
   </div>

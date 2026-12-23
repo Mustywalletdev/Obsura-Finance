@@ -4,8 +4,9 @@ pragma solidity ^0.8.28;
 import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {IBenchmarkOracle} from "./interfaces/IBenchmarkOracle.sol";
 
-/// @title Simulated H100 rental benchmark
-/// @notice TESTNET ONLY. Every price here is simulated; there is no link to real H100 market data.
+/// @title Simulated price benchmark
+/// @notice TESTNET ONLY. Every price here is simulated; there is no link to real market data.
+/// One contract is deployed for each resource, named in {description}.
 /// Reporters publish chosen prices. Anyone may call {advanceSimulation}, which takes a small
 /// pseudo-random step the caller does not choose, so a reviewer can move the benchmark without a role.
 contract SimulatedBenchmarkOracle is IBenchmarkOracle, Ownable2Step {

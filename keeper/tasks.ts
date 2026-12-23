@@ -18,14 +18,15 @@ const MATURED = 4;
 
 type Read = Pick<PublicClient, 'getBlock' | 'multicall' | 'readContract'>;
 
-/** Everything that is due, most urgent first. Each task is open to anyone, so the keeper needs no role. */
-export async function dueTasks(client: Read, contracts: { clearinghouse: Address; oracle: Address }) {
-  const house = { address: contracts.clearinghouse, abi: clearinghouseAbi } as const;
-  const oracle = { address: contracts.oracle, abi: oracleAbi } as const;
-  const [{ timestamp: now }, latestId, [latest], marketCount, positionCount] = await Promise.all([
+/**
+ * Everything that is due, most urgent first. Each task is open to anyone, so the keeper needs no role.
+ * Prices are read only for markets that are trading or still need a settlement price.
+ */
+export async function dueTasks(client: Read, clearinghouse: Address) {
+  const house = { address: clearinghouse, abi: clearinghouseAbi } as const;
+  const oracleAt = (address: Address) => ({ address, abi: oracleAbi }) as const;
+  const [{ timestamp: now }, marketCount, positionCount] = await Promise.all([
     client.getBlock(),
-    client.readContract({ ...oracle, functionName: 'latestRoundId' }),
-    client.readContract({ ...oracle, functionName: 'recentRounds', args: [1n] }),
     client.readContract({ ...house, functionName: 'marketCount' }),
     client.readContract({ ...house, functionName: 'positionCount' }),
   ]);
@@ -40,20 +41,36 @@ export async function dueTasks(client: Read, contracts: { clearinghouse: Address
       contracts: ids(positionCount).map((id) => ({ ...house, functionName: 'getPosition', args: [id] }) as const),
     }),
   ]);
-
   const awaiting = markets.map((market, i) => ({ id: BigInt(i + 1), ...market })).filter((m) => now >= m.expiry && m.settlementPrice === 0);
+  const live = [...new Set([...markets.filter((m) => now < m.expiry), ...awaiting].map((m) => m.params.oracle))];
+  const latest = await client.multicall({
+    allowFailure: false,
+    contracts: live.map((address) => ({ ...oracleAt(address), functionName: 'recentRounds', args: [1n] }) as const),
+  });
+  const prices = live
+    .map((address, i) => ({ address, updatedAt: latest[i][0].updatedAt }))
+    .filter(
+      ({ address, updatedAt }) => now - updatedAt >= PRICE_EVERY || awaiting.some((m) => m.params.oracle === address && updatedAt < m.expiry),
+    )
+    .sort((a, b) => Number(a.updatedAt - b.updatedAt));
   // The history is only needed to find a settlement price.
-  const rounds = awaiting.length ? await client.readContract({ ...oracle, functionName: 'recentRounds', args: [240n] }) : [];
-  const firstId = latestId - BigInt(rounds.length) + 1n;
+  const settlements = await Promise.all(
+    awaiting.map(async (market) => {
+      const oracle = oracleAt(market.params.oracle);
+      const [rounds, latestId] = await Promise.all([
+        client.readContract({ ...oracle, functionName: 'recentRounds', args: [240n] }),
+        client.readContract({ ...oracle, functionName: 'latestRoundId' }),
+      ]);
+      const index = rounds.findIndex((round) => round.updatedAt >= market.expiry);
+      const roundId = latestId - BigInt(rounds.length) + 1n + BigInt(index);
+      return index < 0 ? [] : [{ ...house, functionName: 'fixSettlementPrice', args: [market.id, roundId] } as const];
+    }),
+  );
   const open = positions.map((position, i) => ({ id: BigInt(i + 1), ...position }));
 
-  const priceDue = now - latest.updatedAt >= PRICE_EVERY || awaiting.some((m) => latest.updatedAt < m.expiry);
   return [
-    ...(priceDue ? [{ ...oracle, functionName: 'advanceSimulation', args: [] } as const] : []),
-    ...awaiting.flatMap((market) => {
-      const index = rounds.findIndex((round) => round.updatedAt >= market.expiry);
-      return index < 0 ? [] : [{ ...house, functionName: 'fixSettlementPrice', args: [market.id, firstId + BigInt(index)] } as const];
-    }),
+    ...prices.map(({ address }) => ({ ...oracleAt(address), functionName: 'advanceSimulation', args: [] }) as const),
+    ...settlements.flat(),
     ...open
       .filter((p) => p.status === ACTIVE && now - p.lastRiskAt >= MARGIN_EVERY)
       .sort((a, b) => Number(a.lastRiskAt - b.lastRiskAt))

@@ -14,7 +14,7 @@ import { createPublicClient, createWalletClient, formatUnits, http, parseEther, 
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { bscTestnet, hardhat } from 'viem/chains';
 
-import { LOCAL_CLEARTEXT_GATEWAY, marketTerms, USD } from './config.js';
+import { H100, LOCAL_CLEARTEXT_GATEWAY, marketTerms, USD } from './config.js';
 
 const { viem, networkConfig } = await network.create();
 const isLocal = networkConfig.chainId === 31337;
@@ -53,7 +53,7 @@ const connect = (account: PrivateKeyAccount) => {
 };
 const [O, T, X] = [owner, trader, outsider].map(connect);
 const house = await viem.getContractAt('ObsuraClearinghouse', d.clearinghouse as Address);
-const oracle = await viem.getContractAt('SimulatedBenchmarkOracle', d.oracle as Address);
+const oracle = await viem.getContractAt('SimulatedBenchmarkOracle', d.oracles[H100.resource] as Address);
 const token = await viem.getContractAt('LocalConfidentialUSDC', d.collateralToken as Address);
 const usdc = await viem.getContractAt('LocalUSDC', d.underlyingToken as Address);
 
@@ -94,7 +94,7 @@ console.log(`  trader decrypts free balance       ${usd(start)}`);
 
 console.log('2. Open a confidential long');
 const minutes = Number(process.env.E2E_MARKET_SECONDS ?? 240);
-await send('open short-dated market', O, house, 'openMarket', [{ ...marketTerms(oracle.address)[1], duration: BigInt(minutes) }]);
+await send('open short-dated market', O, house, 'openMarket', [marketTerms(H100, oracle.address, BigInt(minutes))]);
 const marketId = await house.read.marketCount();
 const latest = async () => (await oracle.read.getRound([await oracle.read.latestRoundId()])) as { price: number; updatedAt: bigint };
 if ((await publicClient.getBlock()).timestamp - (await latest()).updatedAt > 3_600n) await send('refresh benchmark', O, oracle, 'advanceSimulation', []);
@@ -152,8 +152,28 @@ console.log(`  payout ${usd(payout)}, fee ${usd(fee)}, balance ${usd(start)} -> 
 await assert.rejects(send('second settlement', T, house, 'settlePosition', [id]), /PositionNotActive/);
 console.log('  second settlement rejected');
 
-console.log('6. Withdraw');
-const w = await encrypt(T, house.address, [{ value: end, type: 'euint64' }]);
+console.log('6. Close another position early');
+const early = await encrypt(T, house.address, [
+  { value: false, type: 'ebool' }, { value: 100n, type: 'euint32' }, { value: 100n * USD, type: 'euint64' },
+]);
+const opened = (await latest()).price;
+await send('openPosition', T, house, 'openPosition', [1n, opened, ...early.encryptedValues, early.inputProof]);
+const second = (await house.read.positionsOf([trader.address])).at(-1)!;
+const moved = Math.round(opened * 0.98);
+await send(`reportPrice ${moved / 1e6}`, O, oracle, 'reportPrice', [moved]);
+await assert.rejects(send('close by operator', O, house, 'closePosition', [second, moved]), /NotPositionOwner/);
+console.log('  operator closing it rejected');
+await send('closePosition', T, house, 'closePosition', [second, moved]);
+const closed = await house.read.getPosition([second]);
+const [closedPayout, closedFee] = (await decrypt(T, [closed.payout, closed.fee] as Hex[])) as bigint[];
+assert.equal(closedPayout, 100n * USD + 100n * BigInt(opened - moved));
+await assert.rejects(decrypt(O, [closed.payout as Hex]));
+const afterClose = await free();
+assert.equal(afterClose, end - closedFee + closedPayout - 100n * USD);
+console.log(`  payout ${usd(closedPayout)}, balance ${usd(afterClose)}. The operator cannot read it`);
+
+console.log('7. Withdraw');
+const w = await encrypt(T, house.address, [{ value: afterClose, type: 'euint64' }]);
 await send('withdraw (encrypted)', T, house, 'withdraw', [w.encryptedValues[0], w.inputProof]);
 assert.equal(await free(), 0n);
 console.log('All checks passed.');

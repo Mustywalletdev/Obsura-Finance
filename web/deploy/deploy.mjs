@@ -68,7 +68,7 @@ if (target === 'keeper') {
   for (const chunk of output) form.set(chunk.fileName, new Blob([chunk.code], { type: 'application/javascript+module' }), chunk.fileName);
   await api('PUT', `workers/scripts/${name}`, form);
   await json('POST', `workers/scripts/${name}/subdomain`, { enabled: false });
-  await json('PUT', `workers/scripts/${name}/schedules`, [{ cron: '*/30 * * * *' }]);
+  await json('PUT', `workers/scripts/${name}/schedules`, [{ cron: '*/10 * * * *' }]);
   console.log(`${name} runs every 30 minutes`);
 } else if (target === 'app') {
   const title = `${NAME}-assets`;

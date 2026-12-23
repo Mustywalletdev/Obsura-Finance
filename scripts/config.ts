@@ -19,34 +19,49 @@ export const LOCAL_CLEARTEXT_GATEWAY = {
 };
 
 export const USD = 1_000_000n;
-export const FLOOR_PRICE = 1_000_000;
-export const CAP_PRICE = 5_000_000;
-/** Backs about 769,000 GPU hours of longs opened at $2.40, against a 5,000-hour position limit. */
+/** Backs every market. The largest position reserves $25,000 at most, on 5,000 hours of H200 at $3.50. */
 export const POOL_FUNDING = 2_000_000n * USD;
-export const ORACLE_DESCRIPTION = 'Simulated NVIDIA H100 rental benchmark, USD per GPU hour';
 
-const TERMS = {
-  resource: 'NVIDIA H100',
-  unit: 'GPU hour',
+/**
+ * Every market, in the order the app shows them. All prices are simulated: `start` is a round number chosen for the
+ * demo and not a quote from any index or provider. Prices have 6 decimals.
+ */
+export const RESOURCES = [
+  { resource: 'NVIDIA H100', unit: 'GPU hour', start: 2_400_000, floor: 1_000_000, cap: 5_000_000, maxQuantity: 5_000, seed: 20_260_101 },
+  { resource: 'NVIDIA H200', unit: 'GPU hour', start: 3_500_000, floor: 1_500_000, cap: 8_500_000, maxQuantity: 5_000, seed: 20_260_102 },
+  { resource: 'NVIDIA B200', unit: 'GPU hour', start: 6_000_000, floor: 2_500_000, cap: 14_000_000, maxQuantity: 2_500, seed: 20_260_103 },
+  { resource: 'NVIDIA A100', unit: 'GPU hour', start: 1_200_000, floor: 400_000, cap: 3_000_000, maxQuantity: 5_000, seed: 20_260_104 },
+  { resource: 'AI tokens', unit: 'million tokens', start: 2_000_000, floor: 500_000, cap: 5_000_000, maxQuantity: 5_000, seed: 20_260_105 },
+  { resource: 'US electricity', unit: 'MWh', start: 45_000_000, floor: 15_000_000, cap: 120_000_000, maxQuantity: 250, seed: 20_260_106 },
+] as const;
+export type Resource = (typeof RESOURCES)[number];
+export const H100 = RESOURCES[0];
+
+export const HOUR = 3_600n;
+export const DAY = 24n * HOUR;
+
+export const marketTerms = ({ resource, unit, maxQuantity }: Resource, oracle: Address, duration: bigint) => ({
+  resource,
+  unit,
   quoteCurrency: 'USD',
-  maxPriceAge: 6n * 3600n,
-  maxQuantity: 5_000,
+  oracle,
+  duration,
+  maxPriceAge: 6n * HOUR,
+  maxQuantity,
   initialMarginBps: 2_000,
   maintenanceMarginBps: 1_000,
   feeBps: 5,
   liquidationFeeBps: 100,
-};
+});
 
-export const marketTerms = (oracle: Address) => [
-  { ...TERMS, oracle, duration: 30n * 86_400n },
-  // Same contract with a one-hour life, so the full lifecycle can be completed in one sitting.
-  { ...TERMS, oracle, duration: 3_600n },
-];
+/** Constructor arguments of a resource's price contract. `now` is the time of the deployment's first block. */
+export const oracleArgs = (r: Resource, owner: Address, now: bigint) =>
+  [owner, `Simulated ${r.resource} price, USD per ${r.unit}`, r.floor, r.cap, simulatedHistory(r, now)] as const;
 
-/** Thirty days of simulated history at 12-hour steps, ending at $2.40. Deterministic. */
-export function simulatedHistory(now: bigint) {
+/** Thirty days of simulated history at 12-hour steps, ending at the start price. Deterministic. */
+export function simulatedHistory({ start, seed }: Resource, now: bigint) {
   const points = 60;
-  let state = 20_260_101;
+  let state: number = seed;
   const walk: number[] = [0];
   for (let i = 1; i < points; i++) {
     state = (Math.imul(state, 1_103_515_245) + 12_345) & 0x7fffffff;
@@ -54,7 +69,7 @@ export function simulatedHistory(now: bigint) {
   }
   const end = walk[points - 1];
   return walk.map((value, i) => ({
-    price: Math.round(2_400_000 * (1 + (value - end) + 0.05 * (1 - i / (points - 1)))),
+    price: Math.round(start * (1 + (value - end) + 0.05 * (1 - i / (points - 1)))),
     updatedAt: now - BigInt((points - 1 - i) * 43_200) - 60n,
   }));
 }

@@ -97,6 +97,7 @@ export function App() {
   const theme = useTheme();
   const [searching, setSearching] = useState(false);
   const [paletteLoaded, setPaletteLoaded] = useState(false);
+  const section = name === 'market' ? '' : name;
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   const openSearch = () => {
@@ -120,7 +121,8 @@ export function App() {
     }
     scrollTo(0, returnTo());
     main.current?.focus({ preventScroll: true });
-  }, [name]);
+    // Choosing another market keeps your place.
+  }, [section]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {

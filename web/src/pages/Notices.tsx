@@ -6,8 +6,8 @@ export function NotDeployed() {
       <Halftone />
       <h1>Trading isn’t live yet</h1>
       <p>
-        Obsura will offer private futures on the hourly price of an NVIDIA H100. Its contracts are not on BNB testnet yet, so there is
-        nothing to trade.
+        Obsura will offer private futures on the price of GPU time, AI tokens and electricity. Its contracts are not on BNB testnet yet, so
+        there is nothing to trade.
       </p>
       <a className="button button-large" href="#/protocol">
         See how it works

@@ -8,7 +8,7 @@ import { Address, FieldError, LoadError, PageSkeleton, Private, Public, Rows } f
 import { ConnectButton } from '../components/wallet';
 import { formatDateTime, formatPrice, formatQuantity, formatSignedUsd, formatUsd, shortHex } from '../format';
 import { useReveal } from '../reveal';
-import { seriesName } from '../series';
+import { seriesName, shortName, units } from '../series';
 
 const answer = (allowed: boolean) => (allowed ? 'Yes' : 'No');
 
@@ -89,7 +89,7 @@ export default function TryPage() {
           <Rows
             rows={[
               ['Owner', <Address value={p.trader} />],
-              ['Series', `${seriesName(market)} #${market.id}`],
+              ['Series', `${shortName(market.params.resource)}, ${seriesName(market)} #${market.id}`],
               ['Entry price', formatPrice(p.entryPrice)],
               ['Opened', formatDateTime(p.openedAt)],
               ['Last margin check', formatDateTime(p.lastRiskAt)],
@@ -105,7 +105,7 @@ export default function TryPage() {
           <Rows
             rows={[
               ['Direction', stored(p.isLong, (v: boolean) => (v ? 'Long' : 'Short'))],
-              ['GPU hours', stored(p.quantity, (v: bigint) => formatQuantity(v))],
+              ['Quantity', stored(p.quantity, (v: bigint) => `${formatQuantity(v)} ${units(market.params.unit)}`)],
               ['Collateral', stored(p.collateral, (v: bigint) => formatUsd(v))],
               ['Equity', stored(p.equity, (v: bigint) => formatUsd(v))],
               ['Profit or loss', stored(p.pnl, (v: bigint) => formatSignedUsd(get(p.pnlIsProfit as Hex) === false ? -v : v))],
@@ -153,7 +153,7 @@ export default function TryPage() {
             <span className="skeleton" style={{ height: '11rem' }} />
           )}
           <p className="hint">
-            Read just now from Zama’s access list, for the GPU hours. Obsura’s contract is also on it, because it computes on the encrypted
+            Read just now from Zama’s access list, for the quantity. Obsura’s contract is also on it, because it computes on the encrypted
             value.
           </p>
         </section>

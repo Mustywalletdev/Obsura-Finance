@@ -184,6 +184,28 @@ void describe('Lifecycle and access control', () => {
     assert.equal(await env.balanceOf(env.alice), balance);
   });
 
+  void it('lets only the owner close, once, before expiry and at the price they saw', async () => {
+    const env = await deploy();
+    await env.deposit(env.alice, 1_000n * USD);
+    const { id } = await env.open(env.alice, true, 10n, 50n * USD);
+    const other = await env.open(env.alice, true, 10n, 50n * USD);
+    const close = (wallet: typeof env.alice, position = id, price = ENTRY) =>
+      env.house.write.closePosition([position, Number(price)], { account: wallet.account });
+    await rejectsWith(close(env.bob), /NotPositionOwner/);
+    await rejectsWith(close(env.owner), /NotPositionOwner/);
+    await rejectsWith(close(env.alice, id, ENTRY + 1n), /PriceMoved/);
+    await close(env.alice);
+    await rejectsWith(close(env.alice), /PositionNotActive/);
+    await rejectsWith(env.house.write.checkMargin([id]), /PositionNotActive/);
+    await env.networkHelpers.time.increase(7 * 3600);
+    await rejectsWith(close(env.alice, other.id), /StalePrice/);
+    await env.expireAt(ENTRY);
+    await rejectsWith(close(env.alice, other.id), /MarketExpired/);
+    await rejectsWith(env.house.write.settlePosition([id]), /PositionNotActive/);
+    await env.house.write.settlePosition([other.id]);
+    assert.equal(await env.house.read.unsettledPositions(), 0n);
+  });
+
   void it('rolls an expired market once, on the same terms', async () => {
     const env = await deploy();
     await env.networkHelpers.time.increase(31 * Number(DAY));
@@ -264,8 +286,10 @@ void describe('Lifecycle and access control', () => {
         account: env.alice.account,
       }),
     };
+    hashes.closePosition = await env.house.write.closePosition([id, Number(ENTRY)], { account: env.alice.account });
+    const held = await env.open(env.alice, true, 100n, 100n * USD);
     await env.expireAt(usd(2.5));
-    hashes.settlePosition = await env.house.write.settlePosition([id]);
+    hashes.settlePosition = await env.house.write.settlePosition([held.id]);
     for (const [name, tx] of Object.entries(hashes)) {
       const { gasUsed } = await env.publicClient.getTransactionReceipt({ hash: tx });
       const hcu = await env.fhevm.computeTransactionHCU(tx);

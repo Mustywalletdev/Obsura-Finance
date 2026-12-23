@@ -6,7 +6,7 @@
     <title>Obsura Finance: private GPU compute futures</title>
     <meta
       name="description"
-      content="Hedge the hourly price of an NVIDIA H100 without showing rivals how much compute you need. A testnet protocol built on Zama's FHEVM."
+      content="Hedge the price of GPU time, AI tokens and electricity without showing rivals how much you need. A testnet protocol built on Zama's FHEVM."
     />
     <meta name="theme-color" content="#ddd9d6" />
     <meta property="og:title" content="Obsura Finance" />
@@ -57,8 +57,8 @@
       <section class="intro" aria-labelledby="intro-title">
         <h1 id="intro-title">Private futures for GPU compute</h1>
         <p class="lede">
-          AI companies can hedge the hourly price of an NVIDIA H100 without showing rivals how much compute they need. Every position is
-          encrypted onchain.
+          AI companies can hedge the price of GPU time, AI tokens and electricity without showing rivals how much they need. Every position
+          is encrypted onchain.
         </p>
         <div class="order" id="order" role="group" aria-label="Example order">
           <span><small>Direction</small><b data-value="Long">Long</b></span>
@@ -112,7 +112,8 @@
     <section class="ticker" aria-label="At a glance">
       <ul>
         <li>Encrypted with Zama’s FHEVM</li>
-        <li>Priced by the GPU hour</li>
+        <li>H100, H200, B200 and A100</li>
+        <li>AI tokens and electricity</li>
         <li>Live on BNB testnet</li>
         <li>Settles in test cUSDC</li>
         <li>Losses capped at collateral and fee</li>
@@ -152,8 +153,8 @@
 
       <section id="terms" class="part" aria-labelledby="terms-title">
         <div class="part-head">
-          <h2 id="terms-title">One contract, plain terms</h2>
-          <p class="lede">The same public terms apply to every series in this release.</p>
+          <h2 id="terms-title">Six markets, plain terms</h2>
+          <p class="lede">Four GPUs, AI tokens and US electricity. Margin and fees are the same in every market.</p>
         </div>
         <div class="terms">
           <article class="term dark" data-theme="dark">
@@ -167,11 +168,11 @@
           </article>
           <article class="term term-main">
             <p class="figure">1 GPU hour</p>
-            <h3>Contract size</h3>
+            <h3>Contract size in the GPU markets</h3>
             <ul>
-              <li>Tracks the hourly price of an H100</li>
-              <li>90-day, 30-day and 1-hour demo series</li>
-              <li>Up to 5,000 GPU hours a position</li>
+              <li>1 million tokens for AI tokens</li>
+              <li>1 MWh for electricity</li>
+              <li>Runs 90 days, and you can close early</li>
               <li>Settles in cUSDC, a test token</li>
             </ul>
             <a class="button button-large button-wide" href="/app/#/trade">Open a position</a>
@@ -181,7 +182,7 @@
             <h3>Opening fee</h3>
             <ul>
               <li>Charged on position value</li>
-              <li>Prices limited to $1.00 to $5.00</li>
+              <li>No closing fee</li>
               <li>Payouts reserved in advance</li>
             </ul>
           </article>
@@ -237,7 +238,7 @@
             <li>
               <div>
                 <h3>Settle</h3>
-                <p>After expiry, the payout lands in your private trading balance.</p>
+                <p>Close when you like, or wait for expiry. The payout lands in your private trading balance.</p>
               </div>
             </li>
           </ol>
@@ -266,7 +267,7 @@
             <dd>Verified on Sourcify</dd>
           </div>
           <div>
-            <dt>GPU prices</dt>
+            <dt>Prices</dt>
             <dd>Simulated, updated every 4 hours</dd>
           </div>
           <div>

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { isAddress } from 'viem';
 import { useAccount } from 'wagmi';
 
-import { client, house, oracle, sameAddress, token, useAction, useFunds, useMarkets, useOperator } from '../chain';
+import { client, house, oracleOf, RESOURCES, sameAddress, token, useAction, useFunds, useMarkets, useOperator } from '../chain';
 import { ActionStatus, Address, AmountForm, FieldError, LoadError, PageSkeleton, Rows } from '../components/ui';
 import { formatUsd, parseUsd } from '../format';
 import { useReveal } from '../reveal';
@@ -61,6 +61,19 @@ function WithdrawPool({ unsettled, disabled }: { unsettled: number; disabled: bo
   );
 }
 
+function ResourceSelect({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <div>
+      <label htmlFor={id}>Market</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        {RESOURCES.map((resource) => (
+          <option key={resource}>{resource}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 /** Everything only the operator can do. Others can read the state but not change it. */
 export default function OperatorPage() {
   const { address } = useAccount();
@@ -70,6 +83,8 @@ export default function OperatorPage() {
   const { get } = useReveal();
   const [amount, setAmount] = useState('');
   const [duration, setDuration] = useState('2592000');
+  const [resource, setResource] = useState(RESOURCES[0]);
+  const [priced, setPriced] = useState(RESOURCES[0]);
   const [reporter, setReporter] = useState('');
   const [touched, setTouched] = useState(false);
   const { data } = query;
@@ -85,14 +100,15 @@ export default function OperatorPage() {
     },
     { success: 'Pool funding processed.', onDone: () => setAmount('') },
   );
-  const openSeries = useAction(({ send }) => send(house, 'openMarket', [{ ...markets![0].params, duration: BigInt(duration) }]), {
+  const template = markets?.find((m) => m.params.resource === resource);
+  const openSeries = useAction(({ send }) => send(house, 'openMarket', [{ ...template!.params, duration: BigInt(duration) }]), {
     success: 'New series opened.',
   });
-  const allow = useAction(({ send }) => send(oracle, 'setReporter', [reporter, true]), {
+  const allow = useAction(({ send }) => send(oracleOf(priced), 'setReporter', [reporter, true]), {
     success: 'This wallet can now publish prices.',
     onDone: () => setReporter(''),
   });
-  const revoke = useAction(({ send }) => send(oracle, 'setReporter', [reporter, false]), {
+  const revoke = useAction(({ send }) => send(oracleOf(priced), 'setReporter', [reporter, false]), {
     success: 'This wallet can no longer publish prices.',
     onDone: () => setReporter(''),
   });
@@ -167,30 +183,35 @@ export default function OperatorPage() {
         <section className="card stack" aria-labelledby="open-title">
           <h2 id="open-title">Open a series</h2>
           <form
+            className="stack"
             onSubmit={(e) => {
               e.preventDefault();
               openSeries.run();
             }}
           >
-            <label htmlFor="duration">Runs for</label>
-            <div className="amount-row">
-              <select id="duration" value={duration} onChange={(e) => setDuration(e.target.value)}>
-                {DURATIONS.map(([label, seconds]) => (
-                  <option key={label} value={seconds.toString()}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <button className="button" disabled={!owner || !markets?.length || openSeries.busy}>
-                Open series
-              </button>
+            <ResourceSelect id="open-resource" value={resource} onChange={setResource} />
+            <div>
+              <label htmlFor="duration">Runs for</label>
+              <div className="amount-row">
+                <select id="duration" value={duration} onChange={(e) => setDuration(e.target.value)}>
+                  {DURATIONS.map(([label, seconds]) => (
+                    <option key={label} value={seconds.toString()}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <button className="button" disabled={!owner || !template || openSeries.busy}>
+                  Open series
+                </button>
+              </div>
+              <p className="hint">Uses the same margin, fees and price source as this market’s first series.</p>
+              <ActionStatus action={openSeries} />
             </div>
-            <p className="hint">Uses the same margin, fees and price source as series #1.</p>
-            <ActionStatus action={openSeries} />
           </form>
         </section>
         <section className="card stack" aria-labelledby="reporter-title">
           <h2 id="reporter-title">Price reporters</h2>
+          <ResourceSelect id="reporter-resource" value={priced} onChange={setPriced} />
           <div>
             <label htmlFor="reporter">Wallet address</label>
             <input

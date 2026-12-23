@@ -12,7 +12,21 @@ const SIZES = {
   desktop: [1440, 900],
   wide: [2560, 1300],
 } as const;
-const ROUTES = ['', 'trade', 'portfolio', 'funds', 'position/1', 'protocol', 'operator', 'start', 'try', 'nowhere'];
+const ROUTES = [
+  '',
+  'trade',
+  'portfolio',
+  'funds',
+  'position/1',
+  'position/3',
+  'market/us-electricity',
+  'trade/7',
+  'protocol',
+  'operator',
+  'start',
+  'try',
+  'nowhere',
+];
 
 for (const theme of ['light', 'dark'] as const) {
   for (const [size, [width, height]] of Object.entries(SIZES)) {

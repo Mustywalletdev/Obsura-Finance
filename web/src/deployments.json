@@ -1,10 +1,17 @@
 {
   "97": {
-    "clearinghouse": "0xb52d240383fa6af09221543a74ba09ddae03bf0f",
-    "oracle": "0x8929a52a4bd3a7fea50b0686d00e093825567cdd",
+    "clearinghouse": "0x25aa48b4c82ef6ed19f6067f2424cdef245b7c8c",
+    "oracles": {
+      "NVIDIA H100": "0x50f3d1F8A6f9a0C1E26fFEd8AD5cb0b5F4a628Cc",
+      "NVIDIA H200": "0x7D347c9592E497598ed4B2a490d77f0aB0dd9269",
+      "NVIDIA B200": "0x6a4bC50aebD0C889A709315d294F8Cd580142b1c",
+      "NVIDIA A100": "0x923555BDe50B0B51612ABfA5838505C27D9d6a1F",
+      "AI tokens": "0xAf45e1393de3B6D17c1b358b0B969C81175b37b9",
+      "US electricity": "0x7Fd50990191a511b83F731E3D3c1DBf4047329c2"
+    },
     "collateralToken": "0xbD875FBC6048461f703691793049Da082CeF9e78",
     "underlyingToken": "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC",
-    "deployer": "0xb3de7e1486c69327838c92a9aac42ef007719a38",
-    "startBlock": 150038281
+    "deployer": "0xb3dE7e1486C69327838c92A9AAc42Ef007719a38",
+    "startBlock": 150097375
   }
 }
