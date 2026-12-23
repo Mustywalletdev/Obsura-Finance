@@ -239,6 +239,8 @@ const MESSAGES: Record<string, string> = {
 const DECLINED = 'You declined the request in your wallet. Nothing was sent.';
 
 export function explainError(error: unknown): string {
+  // The encryption SDK wraps a wallet's refusal in its own error.
+  if ((error as { code?: unknown } | null)?.code === 'SIGNING_REJECTED') return DECLINED;
   if (error instanceof BaseError) {
     if (error.walk((e) => e instanceof UserRejectedRequestError)) return DECLINED;
     const reverted = error.walk((e) => e instanceof ContractFunctionRevertedError);
@@ -254,19 +256,24 @@ export function explainError(error: unknown): string {
   }
   const message = error instanceof Error ? error.message : String(error);
   if (/not entitled to decrypt/i.test(message)) return 'Decryption refused. Only the wallet that owns these values can decrypt them.';
-  return /reject|denied/i.test(message) ? DECLINED : message;
+  return /user (rejected|denied|declined)|rejected the request/i.test(message) ? DECLINED : message;
 }
 
 type Contract = { address: Address; abi: Abi | readonly unknown[] };
 export type Tools = {
   account: Address;
   step: (text: string) => void;
-  send: (contract: Contract, functionName: string, args?: readonly unknown[]) => Promise<Hex>;
+  send: (contract: Contract, functionName: string, args?: readonly unknown[], prompt?: string) => Promise<Hex>;
   encrypt: (
     contract: Address,
     values: { value: bigint | boolean; type: 'ebool' | 'euint32' | 'euint64' }[],
   ) => Promise<{ handles: Hex[]; proof: Hex }>;
   sdk: () => Promise<ZamaSDK>;
+};
+
+/** Asks the wallet to move to BNB testnet if it is on another network. */
+export const ensureChain = async (current: number | undefined) => {
+  if (current !== chain.id) await switchChain(wagmiConfig, { chainId: chain.id });
 };
 
 /** Runs a wallet action. Progress and errors stay beside the control. Success is a toast, so it survives navigation. */
@@ -280,7 +287,7 @@ export function useAction(run: (tools: Tools) => Promise<unknown>, { success, on
       if (!address) throw new Error('Connect a wallet first.');
       setHash(undefined);
       let last: Hex | undefined;
-      if (chainId !== chain.id) await switchChain(wagmiConfig, { chainId: chain.id });
+      await ensureChain(chainId);
       await run({
         account: address,
         sdk: loadSdk,
@@ -293,8 +300,8 @@ export function useAction(run: (tools: Tools) => Promise<unknown>, { success, on
           >[0]);
           return { handles: encryptedValues as Hex[], proof: inputProof as Hex };
         },
-        send: async (contract, functionName, args = []) => {
-          setStep('Confirm in your wallet');
+        send: async (contract, functionName, args = [], prompt = 'Confirm in your wallet') => {
+          setStep(prompt);
           const { request } = await simulateContract(wagmiConfig, {
             ...contract,
             functionName,
@@ -320,6 +327,8 @@ export function useAction(run: (tools: Tools) => Promise<unknown>, { success, on
       notify('success', success, url ? { action: { label: 'View', onClick: () => window.open(url, '_blank', 'noopener') } } : undefined);
       onDone?.();
     },
+    // The usual cause is a price or balance that has changed, so show the current ones before another try.
+    onError: () => void cache.invalidateQueries(),
     onSettled: () => setStep(undefined),
   });
   return {

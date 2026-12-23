@@ -15,8 +15,8 @@ export const rpc = (method: string, params: unknown[] = []) =>
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   });
 
-/** When set, another account sends the wallet's next `finalizeUnwrap` first. */
-export const race = { finalize: false };
+/** What happens to the wallet's next `finalizeUnwrap`: another account sends it first, or its owner declines it. */
+export const race = { finalize: false, decline: false };
 const FINALIZE_UNWRAP = '0x5bb67a05';
 
 /** Installs a test wallet as `window.ethereum`. Keys stay in Node. */
@@ -38,6 +38,10 @@ async function installWallet(page: Page, key: Hex) {
         return null;
       case 'eth_sendTransaction': {
         const tx = params[0] as { to: Hex; data: Hex; value?: Hex };
+        if (race.decline && tx.data.startsWith(FINALIZE_UNWRAP)) {
+          race.decline = false;
+          throw new Error('User rejected the request.');
+        }
         if (race.finalize && tx.data.startsWith(FINALIZE_UNWRAP)) {
           race.finalize = false;
           const other = createWalletClient({ account: privateKeyToAccount(OPERATOR), chain: hardhat, transport: http(RPC) });

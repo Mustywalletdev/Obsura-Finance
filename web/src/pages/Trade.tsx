@@ -7,7 +7,7 @@ import { useAccount } from 'wagmi';
 import { house, useAction, useFunds, useMarkets, useNow, useOperator, usePrices } from '../chain';
 import { ActionStatus, FieldError, LoadError, PageSkeleton, Rows, Sealed } from '../components/ui';
 import { useConnectWallet } from '../components/wallet';
-import { formatBps, formatDateTime, formatPrice, formatQuantity, formatUsd, parseQuantity, parseUsd } from '../format';
+import { formatBalance, formatBps, formatDateTime, formatPrice, formatQuantity, formatUsd, parseQuantity, parseUsd } from '../format';
 import { useIsPhone } from '../media';
 import { useReveal } from '../reveal';
 import { go } from '../route';
@@ -27,16 +27,18 @@ export default function TradePage({ marketId }: { marketId?: string }) {
   const [side, setSide] = useState<'long' | 'short'>('long');
   const [quantityText, setQuantity] = useState('');
   const [collateralText, setCollateral] = useState('');
-  const [reviewing, setReviewing] = useState(false);
+  const [reviewOf, setReviewOf] = useState<bigint>();
   const review = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (reviewing && !phone) review.current?.focus();
-  }, [reviewing, phone]);
 
   const { data: markets } = marketsQuery;
   const trading = markets?.filter((m) => now < Number(m.expiry)) ?? [];
   const market = trading.find((m) => m.id.toString() === marketId) ?? trading[0];
   const resources = [...new Set(trading.map((m) => m.params.resource))];
+  // Tied to the series, so a review ends if its series expires and another takes its place.
+  const reviewing = market !== undefined && reviewOf === market.id;
+  useEffect(() => {
+    if (reviewing && !phone) review.current?.focus();
+  }, [reviewing, phone]);
   const last = market && pricesQuery.data?.[market.params.resource];
   const quantity = parseQuantity(quantityText);
   const collateral = parseUsd(collateralText);
@@ -103,7 +105,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
     : preview && collateral < preview.initialMargin
       ? `This size needs at least ${formatUsd(minimum!)}.`
       : preview && free !== undefined && collateral + preview.fee > free
-        ? `This and the fee come to more than your ${formatUsd(free)} balance.`
+        ? `This and the fee come to more than your ${formatBalance(free)} balance.`
         : undefined;
   const ready = !blocked && !quantityProblem && !collateralProblem;
   const edit =
@@ -138,16 +140,20 @@ export default function TradePage({ marketId }: { marketId?: string }) {
           ['Your wallet', 'Address and time of trade'],
         ]}
       />
+      {/* The price can move during review. */}
+      {!order.busy && !ready && (
+        <FieldError>{blocked ?? quantityProblem ?? collateralProblem} Choose Edit to change your order.</FieldError>
+      )}
       <p className="hint">If the order fails a margin or balance check, no money moves. Only you can see that it failed.</p>
       <div className="review-actions">
-        <button className="button button-large" onClick={order.run} disabled={order.busy}>
+        <button className="button button-large" onClick={order.run} disabled={order.busy || !ready}>
           Encrypt and submit
         </button>
         <button
           className="button button-quiet button-large"
           onClick={() => {
             order.reset();
-            setReviewing(false);
+            setReviewOf(undefined);
           }}
           disabled={order.busy}
         >
@@ -172,7 +178,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (address && ready) setReviewing(true);
+            if (address && ready) setReviewOf(market.id);
           }}
         >
           <fieldset disabled={reviewing} style={{ display: 'contents' }}>
@@ -248,7 +254,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
                 className="slider"
                 min={0}
                 max={terms.maxQuantity}
-                step={terms.maxQuantity / 100}
+                step={Math.max(1, Math.floor(terms.maxQuantity / 100))}
                 value={[Math.min(Number(quantity ?? 0n), terms.maxQuantity)]}
                 onValueChange={([hours]) => edit(setQuantity)(hours ? String(hours) : '')}
                 disabled={reviewing}
@@ -294,7 +300,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
               )}
               <div className="row small">
                 <span className="muted">
-                  Trading balance <Sealed handle={funds?.free}>{(v: bigint) => formatUsd(v)}</Sealed>
+                  Trading balance <Sealed handle={funds?.free}>{(v: bigint) => formatBalance(v)}</Sealed>
                 </span>
                 {address && free === undefined && funds && (
                   <button
@@ -375,7 +381,7 @@ export default function TradePage({ marketId }: { marketId?: string }) {
           open={reviewing}
           dismissible={!order.busy}
           onOpenChange={(open) => {
-            if (!open) edit(setReviewing)(false);
+            if (!open) edit(setReviewOf)(undefined);
           }}
         >
           <Drawer.Portal>

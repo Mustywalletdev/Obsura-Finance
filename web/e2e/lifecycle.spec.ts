@@ -61,6 +61,19 @@ test('open a long and a short', async () => {
   await expect(trader.getByRole('alert')).toContainText('needs at least $480.00');
   await trader.getByRole('button', { name: 'Use minimum' }).click();
   await expect(trader.getByLabel('Collateral')).toHaveValue('480.00');
+  // If the price moves during review, the order that no longer meets its margin cannot be sent.
+  await trader.getByRole('button', { name: 'Review order' }).click();
+  await visit(operator, 'market/simulate');
+  await fill(operator, 'Set a price', 'Publish', '2.5');
+  await toast(operator, 'New price published.');
+  await expect(trader.getByRole('region', { name: 'Confirm your order' }).getByRole('alert')).toContainText('needs at least $500.00', {
+    timeout: 20_000,
+  });
+  await expect(trader.getByRole('button', { name: 'Encrypt and submit' })).toBeDisabled();
+  await rpc('evm_mine'); // two prices cannot share a timestamp
+  await fill(operator, 'Set a price', 'Publish', '2.4');
+  await expect(trader.getByRole('button', { name: 'Encrypt and submit' })).toBeEnabled({ timeout: 20_000 });
+  await trader.getByRole('button', { name: 'Edit' }).click();
   await order('Long', '1000', '600');
   await order('Short', '500', '260');
   await expect(trader.getByRole('link', { name: 'H100 #2' })).toBeVisible();
@@ -112,6 +125,9 @@ test('the public page shows who may decrypt a trade, with and without a wallet',
   await operator.getByRole('button', { name: 'Try to decrypt it' }).click();
   await expect(operator.getByRole('alert')).toContainText('Decryption refused');
   await expect(operator.locator('.revealed')).toHaveCount(0);
+  await visit(operator, 'portfolio');
+  await expect(operator.getByRole('heading', { name: 'Portfolio' })).toBeVisible();
+  await expect(operator.locator('main').getByRole('alert')).toHaveCount(0);
 
   await visit(trader, 'try');
   await trader.getByRole('button', { name: 'Decrypt my trade' }).click();
@@ -130,6 +146,10 @@ test('choose another market, then close a position early', async () => {
   await trader.getByLabel('Quantity').fill('1000');
   await trader.getByLabel('Market', { exact: true }).selectOption('US electricity');
   await expect(trader.getByLabel('Quantity')).toHaveValue('');
+  await trader.getByRole('slider').focus();
+  await trader.keyboard.press('ArrowRight');
+  await expect(trader.getByLabel('Quantity')).toHaveValue('2');
+  await expect(trader.locator('main').getByRole('alert')).toHaveCount(0);
   await trader.getByLabel('Quantity').fill('251');
   await expect(trader.getByRole('alert')).toContainText('Enter 250 MWh or less.');
   await order('Long', '100', '1000', 'trade/7');
@@ -142,6 +162,15 @@ test('choose another market, then close a position early', async () => {
   await expect(operator.getByRole('button', { name: 'Close position' })).toHaveCount(0);
 
   await visit(trader, 'position/3');
+  // Removing collateral revalues the position, so PnL and margin must match the price shown beside them.
+  await fill(trader, 'Remove collateral', 'Remove', '1');
+  await expect(trader.getByLabel('Remove collateral')).toHaveValue('');
+  await trader.getByRole('button', { name: 'Decrypt position' }).click();
+  await expect(trader.getByText(/^At \$49\.5000/)).toBeVisible();
+  await expect(trader.getByText('+$450.00')).toBeVisible();
+  await expect(trader.getByText('$495.00')).toBeVisible();
+  await fill(trader, 'Add collateral', 'Add', '1');
+  await expect(trader.getByLabel('Add collateral')).toHaveValue('');
   await trader.getByRole('button', { name: 'Close position' }).click();
   const dialog = trader.getByRole('dialog', { name: 'Close at $49.5000?' });
   await expect(dialog).toBeVisible();
@@ -207,6 +236,14 @@ test('expire, settle and withdraw', async () => {
   await expect(trader.getByLabel('Unshield to wallet')).toHaveValue('');
   await expect(trader.locator('main').getByRole('alert')).toHaveCount(0);
   expect(race.finalize).toBe(false);
+  // Declining the second transaction leaves the money waiting. It can be finished later, even after a reload.
+  race.decline = true;
+  await fill(trader, 'Unshield to wallet', 'Unshield', '100');
+  await expect(trader.locator('main').getByRole('alert')).toContainText('You declined');
+  await trader.reload();
+  await trader.getByRole('button', { name: 'Finish unshielding' }).click();
+  await expect(trader.getByText('$5,700.00')).toBeVisible();
+  await expect(trader.getByRole('button', { name: 'Finish unshielding' })).toHaveCount(0);
 });
 
 test('command palette reaches pages and positions by keyboard', async () => {
@@ -230,7 +267,7 @@ test('phone: funds tabs, order sheet and the whole position entry', async () => 
   await trader.getByRole('button', { name: 'Wallet', exact: true }).click();
   await expect(trader.getByLabel('Withdraw to shielded cUSDC')).toBeHidden();
   await trader.getByRole('button', { name: /^Max, \$/ }).click();
-  await expect(trader.getByLabel('Shield USDC')).toHaveValue('5600.00');
+  await expect(trader.getByLabel('Shield USDC')).toHaveValue('5700.00');
 
   await visit(trader, 'trade');
   await trader.getByRole('slider').focus();

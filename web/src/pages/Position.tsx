@@ -22,7 +22,7 @@ import { ActionStatus, Address, AmountForm, FieldError, LoadError, PageSkeleton,
 import { formatDateTime, formatPrice, formatQuantity, formatUsd, parseUsd } from '../format';
 import { useReveal } from '../reveal';
 import { shortName, units } from '../series';
-import { liquidationPrice } from '../terms';
+import { liquidationPrice, maintenanceMargin } from '../terms';
 
 const STAGES = POSITION_STATUS.slice(1, 6);
 const CLOSED_STAGES = [...POSITION_STATUS.slice(1, 4), 'Closed'];
@@ -165,9 +165,10 @@ export default function PositionPage({ id }: { id: bigint }) {
   const closedEarly = p.status === 6;
   const settled = p.status === 5 || closedEarly;
   const stage = p.status === 3 && now >= Number(market.expiry) ? 4 : p.status;
-  const [quantity, collateral, isLong, equity, maintenance] = [p.quantity, p.collateral, p.isLong, p.equity, p.maintenanceMargin].map((h) =>
-    get(h as Hex),
-  );
+  const [quantity, collateral, isLong, equity] = [p.quantity, p.collateral, p.isLong, p.equity].map((h) => get(h as Hex));
+  // Worked out at the price shown beside it. The stored value is not updated when collateral is removed.
+  const maintenance =
+    !settled && typeof quantity === 'bigint' ? maintenanceMargin(market.params, quantity, BigInt(p.lastRiskPrice)) : undefined;
   const closed = get(p.accepted as Hex) === false || get(p.liquidated as Hex) === true;
   const liquidation =
     !settled && !closed && typeof quantity === 'bigint' && typeof collateral === 'bigint' && isLong !== undefined
@@ -253,14 +254,12 @@ export default function PositionPage({ id }: { id: bigint }) {
             rows={[
               ['Collateral', <Sealed handle={p.collateral as Hex}>{usd}</Sealed>],
               ['Equity', <Sealed handle={p.equity as Hex}>{usd}</Sealed>],
-              ['Maintenance margin', <Sealed handle={p.maintenanceMargin as Hex}>{usd}</Sealed>],
+              ['Maintenance margin', <Sealed handle={p.maintenanceMargin as Hex}>{(v: bigint) => usd(maintenance ?? v)}</Sealed>],
               ...(liquidation ? [['Estimated liquidation price', formatPrice(liquidation)] as [string, string]] : []),
               ['Liquidated', <Sealed handle={p.liquidated as Hex}>{(v: boolean) => (v ? 'Yes' : 'No')}</Sealed>],
             ]}
           />
-          {!settled && typeof equity === 'bigint' && typeof maintenance === 'bigint' && (
-            <MarginMeter equity={equity} maintenance={maintenance} />
-          )}
+          {!settled && typeof equity === 'bigint' && maintenance !== undefined && <MarginMeter equity={equity} maintenance={maintenance} />}
           <div className="stack" style={{ marginTop: 'var(--s5)' }}>
             {stage === 3 && (
               <div>

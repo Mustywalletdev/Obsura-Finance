@@ -1,18 +1,36 @@
-import { LockOpen } from 'lucide-react';
+import { Info, LockOpen } from 'lucide-react';
 import { useState } from 'react';
+import type { Address, Hex } from 'viem';
 import { useAccount } from 'wagmi';
 
 import { client, house, token, usdc, useAction, useFunds } from '../chain';
 import { ActionStatus, AmountForm, ConnectPrompt, FieldError, LoadError, PageSkeleton, Private, Public, Sealed } from '../components/ui';
 import { isLocal } from '../config';
-import { formatUsd, parseUsd } from '../format';
+import { formatBalance, parseUsd } from '../format';
 import { useReveal } from '../reveal';
 
 const check = (text: string, available: bigint | undefined, where: string) => {
   const amount = parseUsd(text);
   if (amount === undefined || amount === 0n) return 'Enter an amount above zero, such as 250.00.';
-  if (available !== undefined && amount > available) return `You have ${formatUsd(available)} in ${where}. Enter that or less.`;
+  if (available !== undefined && amount > available) return `You have ${formatBalance(available)} in ${where}. Enter that or less.`;
 };
+
+/** First transactions of unshields that have not finished, oldest first. Their hashes are public, so they may outlive the tab. */
+function useUnfinishedUnshields(account: Address | undefined) {
+  const key = `obsura.unshield.${account}`;
+  const read = () => (localStorage.getItem(key)?.split(',') ?? []) as Hex[];
+  const [, changed] = useState(0);
+  const write = (hashes: Hex[]) => {
+    if (hashes.length) localStorage.setItem(key, hashes.join());
+    else localStorage.removeItem(key);
+    changed((n) => n + 1);
+  };
+  return {
+    waiting: read()[0] as Hex | undefined,
+    keep: (hash: Hex) => write([...read(), hash]),
+    drop: (hash: Hex) => write(read().filter((h) => h !== hash)),
+  };
+}
 
 /** Money sits in three places: the public wallet, the shielded token and the clearinghouse balance. */
 const TABS = [
@@ -38,12 +56,11 @@ export default function FundsPage({ focus }: { focus?: string }) {
     success: '$10,000 of test USDC added to your wallet.',
   });
   const shieldAction = useAction(
-    async ({ send, account, step }) => {
+    async ({ send, account }) => {
       const amount = parseUsd(shield)!;
       const allowance = await client.readContract({ ...usdc, functionName: 'allowance', args: [account, token.address] });
       if (allowance < amount) {
-        step('Step 1 of 2: approve the transfer');
-        await send(usdc, 'approve', [token.address, amount]);
+        await send(usdc, 'approve', [token.address, amount], 'Step 1 of 2: approve the transfer in your wallet');
       }
       await send(token, 'wrap', [account, amount]);
     },
@@ -63,17 +80,37 @@ export default function FundsPage({ focus }: { focus?: string }) {
     },
     { success: 'Withdrawal processed. Decrypt your balances to confirm the amount.', onDone: () => setWithdraw('') },
   );
+  // Unshielding takes two transactions. The first one is kept until the second lands, so it can be finished later.
+  const { waiting, keep, drop } = useUnfinishedUnshields(address);
   const unshieldAction = useAction(
     async ({ sdk, step }) => {
       step('Confirm in your wallet, then wait for the decryption proof');
+      let first: Hex | undefined;
+      const onUnwrapSubmitted = (hash: Hex) => keep((first = hash));
       try {
-        await (await sdk()).createWrappedToken(token.address).unshield(parseUsd(unshield)!);
+        await (await sdk()).createWrappedToken(token.address).unshield(parseUsd(unshield)!, { onUnwrapSubmitted });
       } catch (e) {
         // Anyone may send the second transaction. If another account sends it first, the money has still arrived.
         if ((e as { code?: string }).code !== 'UNSHIELD_ALREADY_FINALIZED') throw e;
       }
+      if (first) drop(first);
     },
     { success: 'USDC is back in your wallet.', onDone: () => setUnshield('') },
+  );
+  const resumeAction = useAction(
+    async ({ sdk, step }) => {
+      step('Waiting for the decryption proof, then confirm in your wallet');
+      try {
+        await (await sdk()).createWrappedToken(token.address).resumeUnshield(waiting!);
+      } catch (e) {
+        const { code } = e as { code?: string };
+        // The first transaction failed, so no money left the shielded balance.
+        if (code === 'CONFIGURATION') drop(waiting!);
+        if (code !== 'UNSHIELD_ALREADY_FINALIZED') throw e;
+      }
+      drop(waiting!);
+    },
+    { success: 'USDC is back in your wallet.' },
   );
 
   if (!address)
@@ -113,6 +150,20 @@ export default function FundsPage({ focus }: { focus?: string }) {
           </a>
         </p>
       )}
+      {waiting && !unshieldAction.busy && (
+        <div className="notice">
+          <Info aria-hidden="true" />
+          <div className="stack">
+            <p>An unshield still needs its second transaction. Finish it to get the USDC in your wallet.</p>
+            <div>
+              <button className="button" disabled={resumeAction.busy} onClick={resumeAction.run}>
+                Finish unshielding
+              </button>
+              <ActionStatus action={resumeAction} />
+            </div>
+          </div>
+        </div>
+      )}
       <div className="segmented funds-tabs" role="group" aria-label="Show one balance">
         {TABS.map(([key, label]) => (
           <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>
@@ -127,7 +178,7 @@ export default function FundsPage({ focus }: { focus?: string }) {
               <h2 id="wallet-title">Wallet</h2>
               <Public />
             </div>
-            <p className="figure">{formatUsd(data.wallet)}</p>
+            <p className="figure">{formatBalance(data.wallet)}</p>
             <p className="hint">Test USDC. It has no value.</p>
           </div>
           <div>
@@ -155,7 +206,7 @@ export default function FundsPage({ focus }: { focus?: string }) {
               <Private />
             </div>
             <p className="figure">
-              <Sealed handle={data.shielded}>{(v: bigint) => formatUsd(v)}</Sealed>
+              <Sealed handle={data.shielded}>{(v: bigint) => formatBalance(v)}</Sealed>
             </p>
             <p className="hint">Held by your wallet, with an encrypted balance.</p>
           </div>
@@ -189,7 +240,7 @@ export default function FundsPage({ focus }: { focus?: string }) {
               <Private />
             </div>
             <p className="figure">
-              <Sealed handle={data.free}>{(v: bigint) => formatUsd(v)}</Sealed>
+              <Sealed handle={data.free}>{(v: bigint) => formatBalance(v)}</Sealed>
             </p>
             <p className="hint">Ready to trade. Collateral in open positions is separate.</p>
           </div>

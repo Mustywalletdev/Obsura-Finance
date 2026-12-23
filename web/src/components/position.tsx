@@ -34,10 +34,27 @@ export function SignedUsd({ value }: { value: bigint }) {
   );
 }
 
+/**
+ * Signed PnL, or undefined until it is decrypted. Removing collateral revalues the equity of an open position but not
+ * its stored PnL, so an open position's PnL is what its equity holds beyond its collateral.
+ */
+export function pnlOf(position: Position, get: ReturnType<typeof useReveal>['get']): bigint | undefined {
+  const [pnl, equity, collateral] = [position.pnl, position.equity, position.collateral].map((h) => get(h as Hex) as bigint | undefined);
+  const profit = get(position.pnlIsProfit as Hex);
+  if (pnl === undefined || equity === undefined || collateral === undefined || profit === undefined) return undefined;
+  const open = position.status === 3 || position.status === 4;
+  return open && equity > 0n ? equity - collateral : profit ? pnl : -pnl;
+}
+
 export function Pnl({ position }: { position: Position }) {
   const { get } = useReveal();
-  const profit = get(position.pnlIsProfit as Hex);
-  return <Sealed handle={position.pnl as Hex}>{(v: bigint) => <SignedUsd value={profit ? v : -v} />}</Sealed>;
+  const pnl = pnlOf(position, get);
+  if (pnl === undefined) return <Sealed handle={undefined} />;
+  return (
+    <span className="revealed">
+      <SignedUsd value={pnl} />
+    </span>
+  );
 }
 
 /** Public status, refined by the private outcome once the owner has decrypted it. */

@@ -13,11 +13,13 @@ export function previewOrder(terms: Terms, side: 'long' | 'short', quantity: big
   return {
     notional: quantity * price,
     initialMargin,
-    maintenanceMargin: quantity * perUnit(price, terms.maintenanceMarginBps),
+    maintenanceMargin: maintenanceMargin(terms, quantity, price),
     fee: quantity * perUnit(price, terms.feeBps),
     liquidationPrice: liquidationPrice(terms, side, quantity, price, collateral),
   };
 }
+
+export const maintenanceMargin = (terms: Terms, quantity: bigint, price: bigint) => quantity * perUnit(price, terms.maintenanceMarginBps);
 
 /** Benchmark at which equity meets maintenance margin, or undefined if that price is not positive. */
 export function liquidationPrice(terms: Terms, side: 'long' | 'short', quantity: bigint, entry: bigint, collateral: bigint) {

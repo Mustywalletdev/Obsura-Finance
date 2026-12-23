@@ -2,8 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { zeroHash, type Address, type Hex } from 'viem';
 import { useAccount } from 'wagmi';
 
-import { explainError } from './chain';
+import { ensureChain, explainError } from './chain';
 import { loadSdk } from './config';
+import { useRoute } from './route';
 
 type Clear = bigint | boolean;
 type Item = { handle: Hex; contract: Address };
@@ -25,7 +26,8 @@ const Context = createContext<Reveal | null>(null);
 
 /** Holds decrypted values in component state only. They are cleared on hide, disconnect and account change. */
 export function RevealProvider({ children }: { children: ReactNode }) {
-  const { address } = useAccount();
+  const { address, chainId } = useAccount();
+  const [page, argument] = useRoute();
   // Tagged with the wallet that decrypted them, so another wallet never sees them, not even for one frame.
   const [store, setStore] = useState<{ owner?: string; values: Values; error?: string }>(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -44,6 +46,9 @@ export function RevealProvider({ children }: { children: ReactNode }) {
     };
   }, [address]);
 
+  // A refusal belongs to the page it happened on.
+  useEffect(() => () => setStore((s) => (s.error ? { ...s, error: undefined } : s)), [page, argument]);
+
   const reveal = useCallback(
     async (items: Item[]) => {
       const pending = items.filter(({ handle }) => handle !== zeroHash && values[handle] === undefined);
@@ -52,6 +57,7 @@ export function RevealProvider({ children }: { children: ReactNode }) {
       setBusy(true);
       setStore({ owner: address, values });
       try {
+        await ensureChain(chainId);
         const sdk = await loadSdk();
         const unique = [...new Map(pending.map((i) => [i.handle, i])).values()];
         const clear = (await sdk.decryption.decryptValues(
@@ -70,7 +76,7 @@ export function RevealProvider({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     },
-    [address, values],
+    [address, chainId, values],
   );
 
   const value = useMemo<Reveal>(

@@ -3,6 +3,8 @@ const price = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD
 const whole = new Intl.NumberFormat('en-US');
 
 export const formatUsd = (value: bigint | number) => money.format(Number(value) / 1e6);
+/** For money that can be spent: rounds down, so the amount shown can always be entered. */
+export const formatBalance = (value: bigint) => formatUsd(value - (value % 10_000n));
 export const formatSignedUsd = (value: bigint) => (value > 0n ? '+' : '') + formatUsd(value);
 export const formatPrice = (value: bigint | number) => price.format(Number(value) / 1e6);
 export const formatQuantity = (value: bigint | number) => whole.format(value);

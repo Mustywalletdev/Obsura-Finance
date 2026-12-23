@@ -4,9 +4,9 @@ import type { Hex } from 'viem';
 import { useAccount } from 'wagmi';
 
 import { house, useFunds, useMarkets, useOperator, usePositions, type Position } from '../chain';
-import { Pnl, positionHandles, SignedUsd, Status } from '../components/position';
+import { Pnl, pnlOf, positionHandles, SignedUsd, Status } from '../components/position';
 import { ConnectPrompt, FieldError, LoadError, PageSkeleton, Sealed } from '../components/ui';
-import { formatPrice, formatQuantity, formatUsd } from '../format';
+import { formatBalance, formatPrice, formatQuantity, formatUsd } from '../format';
 import { useReveal } from '../reveal';
 import { go } from '../route';
 import { shortName, units } from '../series';
@@ -26,10 +26,7 @@ function useTotals(open: Position[]) {
   return {
     equity: sum((p) => get(p.equity as Hex) as bigint | undefined),
     collateral: sum((p) => get(p.collateral as Hex) as bigint | undefined),
-    pnl: sum((p) => {
-      const [pnl, profit] = [get(p.pnl as Hex) as bigint | undefined, get(p.pnlIsProfit as Hex)];
-      return pnl === undefined || profit === undefined ? undefined : profit ? pnl : -pnl;
-    }),
+    pnl: sum((p) => pnlOf(p, get)),
   };
 }
 
@@ -94,7 +91,8 @@ export default function PortfolioPage() {
   const { reveal, hide, busy, any, error } = useReveal();
   const positions = query.data;
   const terms = (p: Position) => markets?.find((m) => m.id === p.marketId)?.params;
-  const open = positions?.filter((p) => p.status === 3) ?? [];
+  // A matured position still holds its collateral until it settles.
+  const open = positions?.filter((p) => p.status === 3 || p.status === 4) ?? [];
   const totals = useTotals(open);
 
   if (!address)
@@ -153,7 +151,7 @@ export default function PortfolioPage() {
           <h2>Trading balance</h2>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <p className="figure">
-              <Sealed handle={funds?.free}>{(v: bigint) => formatUsd(v)}</Sealed>
+              <Sealed handle={funds?.free}>{(v: bigint) => formatBalance(v)}</Sealed>
             </p>
             <a className="link" href="#/funds">
               Manage funds

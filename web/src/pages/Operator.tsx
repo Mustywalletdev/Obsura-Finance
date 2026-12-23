@@ -6,7 +6,7 @@ import { useAccount } from 'wagmi';
 
 import { client, house, oracleOf, RESOURCES, sameAddress, token, useAction, useFunds, useMarkets, useOperator } from '../chain';
 import { ActionStatus, Address, AmountForm, FieldError, LoadError, PageSkeleton, Rows } from '../components/ui';
-import { formatUsd, parseUsd } from '../format';
+import { formatBalance, parseUsd } from '../format';
 import { useReveal } from '../reveal';
 
 const DURATIONS: [string, bigint][] = [
@@ -173,7 +173,7 @@ export default function OperatorPage() {
               !parsed
                 ? 'Enter an amount above zero, such as 5000.00.'
                 : shielded !== undefined && parsed > shielded
-                  ? `You have ${formatUsd(shielded)} in shielded cUSDC. Enter that or less.`
+                  ? `You have ${formatBalance(shielded)} in shielded cUSDC. Enter that or less.`
                   : undefined
             }
             hint="Comes from your shielded cUSDC. The amount is encrypted."

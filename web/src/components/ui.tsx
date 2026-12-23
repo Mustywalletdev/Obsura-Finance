@@ -4,7 +4,7 @@ import type { Hex } from 'viem';
 
 import type { Action } from '../chain';
 import { explorerUrl } from '../config';
-import { formatUsd, shortHex } from '../format';
+import { formatBalance, shortHex } from '../format';
 import { useReveal } from '../reveal';
 import { ConnectButton } from './wallet';
 
@@ -137,7 +137,7 @@ export function AmountForm(props: {
           {props.max ? (
             <button
               type="button"
-              aria-label={`Max, ${formatUsd(props.max)}`}
+              aria-label={`Max, ${formatBalance(props.max)}`}
               onClick={() => {
                 props.action.reset();
                 setTouched(false);

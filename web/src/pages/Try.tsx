@@ -3,7 +3,7 @@ import type { Hex } from 'viem';
 import { useAccount } from 'wagmi';
 
 import { sameAddress, useAccess, useMarkets, useSpecimen } from '../chain';
-import { positionHandles } from '../components/position';
+import { pnlOf, positionHandles } from '../components/position';
 import { Address, FieldError, LoadError, PageSkeleton, Private, Public, Rows } from '../components/ui';
 import { ConnectButton } from '../components/wallet';
 import { formatDateTime, formatPrice, formatQuantity, formatSignedUsd, formatUsd, shortHex } from '../format';
@@ -108,7 +108,7 @@ export default function TryPage() {
               ['Quantity', stored(p.quantity, (v: bigint) => `${formatQuantity(v)} ${units(market.params.unit)}`)],
               ['Collateral', stored(p.collateral, (v: bigint) => formatUsd(v))],
               ['Equity', stored(p.equity, (v: bigint) => formatUsd(v))],
-              ['Profit or loss', stored(p.pnl, (v: bigint) => formatSignedUsd(get(p.pnlIsProfit as Hex) === false ? -v : v))],
+              ['Profit or loss', stored(p.pnl, (v: bigint) => formatSignedUsd(pnlOf(p, get) ?? v))],
               ['Liquidated', stored(p.liquidated, answer)],
             ]}
           />
