@@ -156,6 +156,51 @@ function MarketPicker({ current }: { current: string }) {
   );
 }
 
+/** Series, terms and price controls of one resource. */
+function Details({ markets, rounds, now }: { markets: Market[]; rounds: Round[] | undefined; now: number }) {
+  const { params: terms, floorPrice, capPrice } = markets[0];
+  // An expired series stays until it has a settlement price and a successor. Test runs of a few minutes need no successor.
+  const open = markets.filter(
+    (m) => now < Number(m.expiry) || m.settlementPrice === 0 || (m.successor === 0n && Number(m.params.duration) >= 3_600),
+  );
+  return (
+    <>
+      <section aria-labelledby="series-title">
+        <div className="page-head">
+          <h2 id="series-title">{shortName(terms.resource)} series</h2>
+        </div>
+        <ul className="grid grid-third grid-stretch">
+          {open.map((m) => (
+            <Series key={m.id.toString()} market={m} rounds={rounds ?? []} now={now} />
+          ))}
+        </ul>
+      </section>
+      <div className="grid grid-wide">
+        <section className="card" aria-labelledby="terms-title">
+          <div className="card-head">
+            <h2 id="terms-title">Contract terms</h2>
+          </div>
+          <Rows
+            rows={[
+              ['Tracks', `${terms.resource}, in dollars per ${terms.unit}`],
+              ['Contract size', `1 ${terms.unit}`],
+              ['Settles in', 'cUSDC. Nothing physical is delivered'],
+              ['Settlement price', 'First price published at or after expiry'],
+              ['Price limits', `${formatUsd(floorPrice)} to ${formatUsd(capPrice)}`],
+              ['Initial margin', formatBps(terms.initialMarginBps)],
+              ['Maintenance margin', formatBps(terms.maintenanceMarginBps)],
+              ['Opening fee', formatBps(terms.feeBps)],
+              ['Liquidation fee', formatBps(terms.liquidationFeeBps)],
+              ['Largest position', `${formatQuantity(terms.maxQuantity)} ${units(terms.unit)}`],
+            ]}
+          />
+        </section>
+        {rounds && <Simulation key={terms.resource} market={markets[0]} price={rounds[rounds.length - 1].price} />}
+      </div>
+    </>
+  );
+}
+
 export function MarketPage({ focus }: { focus?: string }) {
   const marketsQuery = useMarkets();
   // `h200` chooses a market, `simulate` scrolls to the price controls, and `simulate-h200` does both.
@@ -175,28 +220,21 @@ export function MarketPage({ focus }: { focus?: string }) {
   }, [ready, simulate, focus]);
 
   const own = markets?.filter((m) => m.params.resource === resource);
-  if (!own?.length || (!rounds && roundsQuery.isError)) {
-    if (marketsQuery.isError || roundsQuery.isError)
-      return (
-        <LoadError
-          what="the market"
-          retry={() => {
-            void marketsQuery.refetch();
-            void roundsQuery.refetch();
-          }}
-        />
-      );
-    return <PageSkeleton blocks={[27, 12, 24]} />;
-  }
+  if ((!markets && marketsQuery.isError) || (!rounds && roundsQuery.isError))
+    return (
+      <LoadError
+        what="the market"
+        retry={() => {
+          void marketsQuery.refetch();
+          void roundsQuery.refetch();
+        }}
+      />
+    );
   const last = rounds?.[rounds.length - 1];
   const dayAgo = last && [...rounds!].reverse().find((r) => r.at <= last.at - 86_400);
   const change = dayAgo && ((last.price - dayAgo.price) / dayAgo.price) * 100;
-  const { params: terms, floorPrice, capPrice } = own[0];
-  const stale = last && now - last.at > Number(terms.maxPriceAge);
-  // An expired series stays until it has a settlement price and a successor. Test runs of a few minutes need no successor.
-  const open = own.filter(
-    (m) => now < Number(m.expiry) || m.settlementPrice === 0 || (m.successor === 0n && Number(m.params.duration) >= 3_600),
-  );
+  const terms = own?.[0]?.params;
+  const stale = last && terms && now - last.at > Number(terms.maxPriceAge);
 
   return (
     <>
@@ -206,7 +244,7 @@ export function MarketPage({ focus }: { focus?: string }) {
           <h1>Trade GPU compute in private</h1>
           <p>Hedge the price of GPU time, AI tokens or electricity without showing rivals how much you need.</p>
           <div className="row">
-            <a className="button button-large" href={`#/trade/${own.find((m) => now < Number(m.expiry))?.id ?? ''}`}>
+            <a className="button button-large" href={`#/trade/${own?.find((m) => now < Number(m.expiry))?.id ?? ''}`}>
               Open a position
             </a>
             <a className="button button-large button-quiet" href="#/start">
@@ -218,7 +256,8 @@ export function MarketPage({ focus }: { focus?: string }) {
           <MarketPicker current={resource} />
           <div className="quote-label">
             <h2 id="price-title">
-              {terms.resource}, per {terms.unit}
+              {resource}
+              {terms && `, per ${terms.unit}`}
             </h2>
             <span className="tag">Simulated</span>
           </div>
@@ -250,38 +289,7 @@ export function MarketPage({ focus }: { focus?: string }) {
           )}
         </section>
       </div>
-      <section aria-labelledby="series-title">
-        <div className="page-head">
-          <h2 id="series-title">{shortName(resource)} series</h2>
-        </div>
-        <ul className="grid grid-third grid-stretch">
-          {open.map((m) => (
-            <Series key={m.id.toString()} market={m} rounds={rounds ?? []} now={now} />
-          ))}
-        </ul>
-      </section>
-      <div className="grid grid-wide">
-        <section className="card" aria-labelledby="terms-title">
-          <div className="card-head">
-            <h2 id="terms-title">Contract terms</h2>
-          </div>
-          <Rows
-            rows={[
-              ['Tracks', `${terms.resource}, in dollars per ${terms.unit}`],
-              ['Contract size', `1 ${terms.unit}`],
-              ['Settles in', 'cUSDC. Nothing physical is delivered'],
-              ['Settlement price', 'First price published at or after expiry'],
-              ['Price limits', `${formatUsd(floorPrice)} to ${formatUsd(capPrice)}`],
-              ['Initial margin', formatBps(terms.initialMarginBps)],
-              ['Maintenance margin', formatBps(terms.maintenanceMarginBps)],
-              ['Opening fee', formatBps(terms.feeBps)],
-              ['Liquidation fee', formatBps(terms.liquidationFeeBps)],
-              ['Largest position', `${formatQuantity(terms.maxQuantity)} ${units(terms.unit)}`],
-            ]}
-          />
-        </section>
-        {last && <Simulation key={resource} market={own[0]} price={last.price} />}
-      </div>
+      {own?.length ? <Details markets={own} rounds={rounds} now={now} /> : <PageSkeleton blocks={[12, 24]} />}
     </>
   );
 }
