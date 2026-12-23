@@ -16,6 +16,20 @@ const SETTLE_AFTER = 24n * HOUR;
 const ACTIVE = 3;
 const MATURED = 4;
 
+/** The least BNB testnet accepts. Public nodes sometimes suggest zero, and a transaction priced at zero never lands. */
+const MIN_GAS_PRICE = 100_000_000n;
+
+/** Price and nonce for the next transaction. One that is stuck blocks every later one, so it is replaced at twice the price. */
+export async function gasFor(client: Pick<PublicClient, 'getGasPrice' | 'getTransactionCount'>, address: Address) {
+  const [suggested, nonce, pending] = await Promise.all([
+    client.getGasPrice(),
+    client.getTransactionCount({ address }),
+    client.getTransactionCount({ address, blockTag: 'pending' }),
+  ]);
+  const price = suggested > MIN_GAS_PRICE ? suggested : MIN_GAS_PRICE;
+  return { nonce, gasPrice: pending > nonce ? price * 2n : price };
+}
+
 type Read = Pick<PublicClient, 'getBlock' | 'multicall' | 'readContract'>;
 
 /**

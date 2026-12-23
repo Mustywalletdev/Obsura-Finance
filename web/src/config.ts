@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { parseAbi, type Address } from 'viem';
-import { createConfig, http, injected } from 'wagmi';
+import { createConfig, fallback, http, injected } from 'wagmi';
 import { bscTestnet, hardhat } from 'wagmi/chains';
 
 import deployments from './deployments.json';
@@ -30,7 +30,10 @@ export const wagmiConfig = createConfig({
   chains: [chain],
   connectors: [injected()],
   // Reads made in the same tick travel as one request.
-  transports: { [bscTestnet.id]: http(rpcUrl, { batch: true }), [hardhat.id]: http(rpcUrl, { batch: true }) },
+  transports: {
+    [bscTestnet.id]: fallback([http(rpcUrl, { batch: true }), http('https://bsc-testnet.bnbchain.org', { batch: true })]),
+    [hardhat.id]: http(rpcUrl, { batch: true }),
+  },
 });
 
 /** Loads the encryption SDK on demand. It is most of the app's weight and reading the market does not need it. */

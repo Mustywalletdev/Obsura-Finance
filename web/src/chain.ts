@@ -1,12 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ZamaSDK } from '@zama-fhe/sdk';
 import { useEffect, useState, type ReactNode } from 'react';
-import { BaseError, ContractFunctionRevertedError, parseEventLogs, UserRejectedRequestError, type Abi, type Address, type Hex } from 'viem';
+import {
+  BaseError,
+  ContractFunctionRevertedError,
+  parseEventLogs,
+  UserRejectedRequestError,
+  WaitForTransactionReceiptTimeoutError,
+  type Abi,
+  type Address,
+  type Hex,
+} from 'viem';
 import { useAccount } from 'wagmi';
 import { getPublicClient, simulateContract, switchChain, waitForTransactionReceipt, writeContract } from 'wagmi/actions';
 
 import { clearinghouseAbi, oracleAbi } from './abi';
-import { acl, chain, deployment, explorerUrl, loadSdk, tokenAbi, usdcAbi, wagmiConfig } from './config';
+import { acl, chain, deployment, explorerUrl, isLocal, loadSdk, tokenAbi, usdcAbi, wagmiConfig } from './config';
 import { notify } from './notify';
 
 export const client = getPublicClient(wagmiConfig, { chainId: chain.id })!;
@@ -248,6 +257,8 @@ export function explainError(error: unknown): string {
       const name = reverted.data?.errorName;
       return (name && MESSAGES[name]) ?? `The contract rejected this transaction${name ? ` (${name})` : ''}. Nothing changed.`;
     }
+    if (error instanceof WaitForTransactionReceiptTimeoutError)
+      return 'The network has not confirmed this yet. It may still go through, so check it in your wallet before you try again.';
     if (/insufficient funds|exceeds the balance/i.test(error.message))
       return 'This wallet does not have enough tBNB to pay for gas. Add some, then try again.';
     if (/fetch failed|HTTP request failed|took too long/i.test(error.message))
@@ -270,6 +281,13 @@ export type Tools = {
   ) => Promise<{ handles: Hex[]; proof: Hex }>;
   sdk: () => Promise<ZamaSDK>;
 };
+
+/** The least BNB testnet accepts. Public nodes sometimes suggest zero, and a transaction priced at zero never lands. */
+const MIN_GAS_PRICE = 100_000_000n;
+async function gasPrice() {
+  const suggested = await client.getGasPrice().catch(() => 0n);
+  return suggested > MIN_GAS_PRICE ? suggested : MIN_GAS_PRICE;
+}
 
 /** Asks the wallet to move to BNB testnet if it is on another network. */
 export const ensureChain = async (current: number | undefined) => {
@@ -309,11 +327,11 @@ export function useAction(run: (tools: Tools) => Promise<unknown>, { success, on
             account: address,
             chainId: chain.id,
           } as never);
-          const tx = await writeContract(wagmiConfig, request as never);
+          const tx = await writeContract(wagmiConfig, { ...(request as object), ...(!isLocal && { gasPrice: await gasPrice() }) } as never);
           setHash(tx);
           last = tx;
           setStep('Waiting for confirmation');
-          const receipt = await waitForTransactionReceipt(wagmiConfig, { hash: tx, chainId: chain.id });
+          const receipt = await waitForTransactionReceipt(wagmiConfig, { hash: tx, chainId: chain.id, timeout: 120_000 });
           if (receipt.status !== 'success') throw new Error('The transaction was reverted.');
           return tx;
         },

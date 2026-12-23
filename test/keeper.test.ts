@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { getAddress } from 'viem';
 
-import { dueTasks } from '../keeper/tasks.js';
+import { dueTasks, gasFor } from '../keeper/tasks.js';
 import { DAY, deploy, usd, USD, type Env } from '../test-support/helpers.js';
 
 const HOUR = 3_600n;
@@ -27,6 +27,18 @@ async function runFirst(env: Env) {
 }
 
 void describe('Keeper', () => {
+  void it('never offers a zero gas price, and replaces a stuck transaction', async () => {
+    const node = (price: bigint, latest: number, pending: number) =>
+      ({
+        getGasPrice: () => Promise.resolve(price),
+        getTransactionCount: ({ blockTag }: { blockTag?: string }) => Promise.resolve(blockTag === 'pending' ? pending : latest),
+      }) as never;
+    const address = getAddress(`0x${'11'.repeat(20)}`);
+    assert.deepEqual(await gasFor(node(0n, 7, 7), address), { nonce: 7, gasPrice: 100_000_000n });
+    assert.deepEqual(await gasFor(node(300_000_000n, 7, 7), address), { nonce: 7, gasPrice: 300_000_000n });
+    assert.deepEqual(await gasFor(node(0n, 7, 9), address), { nonce: 7, gasPrice: 200_000_000n });
+  });
+
   void it('leaves a fresh market alone and refreshes the price every four hours', async () => {
     const env = await deploy();
     assert.deepEqual(await due(env), []);

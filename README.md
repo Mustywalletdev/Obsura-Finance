@@ -340,7 +340,7 @@ KEEPER_PRIVATE_KEY=0x... npm --prefix web run deploy:keeper   # keeper. The key 
 ## Testing
 
 ```bash
-npm test                 # 42 contract tests
+npm test                 # 43 contract and keeper tests
 npm --prefix web test    # 34 browser tests
 ```
 
@@ -348,7 +348,7 @@ GitHub runs both on every push to `main`, along with the type checks, lint and b
 
 | Check | Where | Result |
 |---|---|---|
-| 42 contract tests: financial, accounting, confidentiality, security, keeper | Local FHEVM, mock encryption | Pass |
+| 43 tests: financial, accounting, confidentiality, security, keeper | Local FHEVM, mock encryption | Pass |
 | Full lifecycle script with three wallets | Local FHEVM, mock encryption | Pass |
 | Full lifecycle in the web app with two wallets, including operator controls | Local FHEVM, mock encryption | Pass |
 | Every screen from 320px to 2560px, light and dark: overflow, touch targets, automated WCAG 2.1 AA rules | Local FHEVM, mock encryption | Pass |
