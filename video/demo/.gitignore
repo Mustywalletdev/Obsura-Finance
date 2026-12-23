@@ -1,0 +1,7 @@
+node_modules
+raw
+voice
+public
+out
+.cache
+__pycache__

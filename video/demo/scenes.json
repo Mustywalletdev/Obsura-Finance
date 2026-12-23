@@ -1,0 +1,13 @@
+[
+ {"id": "s1", "text": "This is Obsura. It lets AI companies lock in the price of GPU time, without showing rivals how much they need."},
+ {"id": "s2", "text": "GPU prices move, so you hedge. But on a public blockchain, that hedge gives you away. Anyone can read how big it is, which way you're betting, and how much money is behind it."},
+ {"id": "s3", "text": "Say you'll need a thousand hours of H100 time. You go long, so if the price climbs, your position gains. Then you put up six hundred dollars as collateral.", "tts": "Say you'll need a thousand hours of H one hundred time. You go long, so if the price climbs, your position gains. Then you put up six hundred dollars as collateral."},
+ {"id": "s4", "text": "Before you sign, Obsura splits the order in two. Direction, size and collateral get encrypted. The market, the entry price and your wallet address stay public."},
+ {"id": "s5", "text": "Your browser does the encrypting, so the real numbers never leave your machine in the clear. The order goes through, and this is all anyone else can see."},
+ {"id": "s6", "text": "Now, as the owner, you sign one free request. And there's your trade. Long, a thousand GPU hours, with your margin and the price where it would be liquidated."},
+ {"id": "s7", "text": "Here's that same trade from a rival's wallet. They get your address, the market and your entry price. But your direction, size and profit are encrypted. They ask to decrypt it, and they're refused."},
+ {"id": "s8", "text": "You don't have to wait for the contract to expire. Close at the current price, and your result is worked out while it's still encrypted. The payout goes to your private balance."},
+ {"id": "s9", "text": "It isn't only one chip, either. There are markets for four NVIDIA GPUs, AI tokens and US electricity. The prices are simulated for now.", "tts": "It isn't only one chip, either. There are markets for four Nvidia GPUs, AI tokens and U.S. electricity. The prices are simulated for now."},
+ {"id": "s10", "text": "So, is it real? Here's that order on BNB testnet. It succeeded, and the amounts in it are encrypted. And the contract's published source matches the deployed code exactly."},
+ {"id": "s11", "text": "The trade is done, and only you know how it went. That's Obsura. Hedge your compute costs in private."}
+]
