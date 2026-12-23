@@ -314,7 +314,8 @@ export function useAction(run: (tools: Tools) => Promise<unknown>, { success, on
       return last;
     },
     onSuccess: async (tx) => {
-      await cache.invalidateQueries();
+      // Balances refresh even when their page is closed, so it never opens on the amount from before this action.
+      await Promise.all([cache.invalidateQueries(), cache.refetchQueries({ queryKey: ['funds'], type: 'inactive' })]);
       const url = tx && explorerUrl('tx', tx);
       notify('success', success, url ? { action: { label: 'View', onClick: () => window.open(url, '_blank', 'noopener') } } : undefined);
       onDone?.();
