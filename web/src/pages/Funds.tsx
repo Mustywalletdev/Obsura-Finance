@@ -66,7 +66,12 @@ export default function FundsPage({ focus }: { focus?: string }) {
   const unshieldAction = useAction(
     async ({ sdk, step }) => {
       step('Confirm in your wallet, then wait for the decryption proof');
-      await (await sdk()).createWrappedToken(token.address).unshield(parseUsd(unshield)!);
+      try {
+        await (await sdk()).createWrappedToken(token.address).unshield(parseUsd(unshield)!);
+      } catch (e) {
+        // Anyone may send the second transaction. If another account sends it first, the money has still arrived.
+        if ((e as { code?: string }).code !== 'UNSHIELD_ALREADY_FINALIZED') throw e;
+      }
     },
     { success: 'USDC is back in your wallet.', onDone: () => setUnshield('') },
   );

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { connect, OPERATOR, rpc, TRADER, visit } from './wallet';
+import { connect, OPERATOR, race, rpc, TRADER, visit } from './wallet';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -200,6 +200,13 @@ test('expire, settle and withdraw', async () => {
   await fill(trader, 'Unshield to wallet', 'Unshield', '500');
   await toast(trader, 'USDC is back in your wallet.');
   await expect(trader.getByText('$5,500.00')).toBeVisible();
+  // Another account may finish an unshield first. The money still arrives, so it is not an error.
+  race.finalize = true;
+  await fill(trader, 'Unshield to wallet', 'Unshield', '100');
+  await expect(trader.getByText('$5,600.00')).toBeVisible();
+  await expect(trader.getByLabel('Unshield to wallet')).toHaveValue('');
+  await expect(trader.locator('main').getByRole('alert')).toHaveCount(0);
+  expect(race.finalize).toBe(false);
 });
 
 test('command palette reaches pages and positions by keyboard', async () => {
@@ -223,7 +230,7 @@ test('phone: funds tabs, order sheet and the whole position entry', async () => 
   await trader.getByRole('button', { name: 'Wallet', exact: true }).click();
   await expect(trader.getByLabel('Withdraw to shielded cUSDC')).toBeHidden();
   await trader.getByRole('button', { name: /^Max, \$/ }).click();
-  await expect(trader.getByLabel('Shield USDC')).toHaveValue('5500.00');
+  await expect(trader.getByLabel('Shield USDC')).toHaveValue('5600.00');
 
   await visit(trader, 'trade');
   await trader.getByRole('slider').focus();
